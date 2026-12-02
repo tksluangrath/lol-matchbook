@@ -69,15 +69,15 @@ cd .. && bash wsl-dev.sh
 
 The Tauri app in `desktop/` bundles the backend as a sidecar binary. To build it:
 
-1. Build the backend binary: `pyinstaller backend/lol-matchbook-backend.spec`.
-2. Copy it to `desktop/src-tauri/binaries/lol-matchbook-backend-<target-triple>`.
-3. Run `cargo tauri build` from `desktop/src-tauri/` (needs `cargo install tauri-cli`).
+1. Build the backend binary from `backend/` with its venv active: `pip install pyinstaller && pyinstaller lol-matchbook-backend.spec`. The binary lands in `backend/dist/`.
+2. Copy it to `desktop/src-tauri/binaries/lol-matchbook-backend-<target-triple>` (add `.exe` on Windows). Get the target triple with `rustc --print host-tuple`.
+3. Run `cargo tauri build` from `desktop/src-tauri/` (needs `cargo install tauri-cli`). This also builds the frontend.
 
 ## Tests
 
 ```bash
 cd backend && pytest tests
-cd frontend && npm test && npm run build
+cd ../frontend && npm test && npm run build
 ```
 
 GitHub Actions runs the backend tests that don't need the training stack.
