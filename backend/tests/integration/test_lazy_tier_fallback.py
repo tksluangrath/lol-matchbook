@@ -1,11 +1,4 @@
-"""
-Real integration test for GET /advice's lazy-tier miss fallback, implementing
-docs/system-design.md's Error Handling section verbatim: "Missing/incomplete
-data for a rare champion pair ... -> fall back to a wider rank bracket or a
-general champion-archetype blurb rather than showing nothing." Real
-persistent pgserver DB, real uvicorn server, real httpx round trips, real
-Data Dragon fetch for the archetype-blurb case (not mocked).
-"""
+"""GET /advice miss fallbacks (wider rank, then Data Dragon blurbs) over real HTTP, plus the backfill write."""
 import threading
 import time
 
@@ -22,24 +15,18 @@ from app.models import Advice, BackfillQueue
 PATCH = "16.15.1"
 PORT = 8124
 
-# A real pair with an eager row precomputed under one rank_bracket only --
-# a request at a different rank must fall back to this real content rather
-# than 404ing, since every real precomputed row in this system only ever
-# exists at rank_bracket="emerald" in production but this test uses an
-# arbitrary real bracket name to isolate the fallback logic from that fact.
+# Seeded at one rank only; a request at another rank must fall back to it.
 WIDER_RANK_CHAMP_A, WIDER_RANK_CHAMP_B, WIDER_RANK_ROLE = "WiderRankChamp", "Opponent", "jungle"
 WIDER_RANK_SEEDED_BRACKET = "platinum"
 WIDER_RANK_REQUESTED_BRACKET = "bronze"  # never seeded -- forces the fallback path
 
-# A real pair with real champion names (so the real Data Dragon fetch
-# succeeds) that has never been precomputed at any rank -- forces the
-# deepest fallback, the general archetype blurb.
+# Real champion names (so Data Dragon resolves), never precomputed: forces the blurb fallback.
 ARCHETYPE_CHAMP_A, ARCHETYPE_CHAMP_B, ARCHETYPE_ROLE, ARCHETYPE_RANK = "Yasuo", "Zed", "middle", "diamond"
 
 
 @pytest.fixture(scope="module")
 def app_server():
-    server, engine = migrate()  # DEFAULT_PGDATA -- the real, persistent local DB
+    server, engine = migrate()  # persistent dev DB
     TestSession = sessionmaker(bind=engine)
 
     session = TestSession()
@@ -76,7 +63,7 @@ def app_server():
     deadline = time.time() + 10
     while not uv_server.started and time.time() < deadline:
         time.sleep(0.05)
-    assert uv_server.started, "real uvicorn server did not start in time"
+    assert uv_server.started, "uvicorn server did not start in time"
 
     try:
         yield {"base_url": f"http://127.0.0.1:{PORT}", "engine": engine, "TestSession": TestSession}
@@ -117,7 +104,7 @@ def test_wider_rank_fallback_returns_real_precomputed_content_not_404(app_server
     assert body["late"] == "WIDER-RANK-REAL-TEXT-late"
 
     after = _backfill_row_count(app_server, WIDER_RANK_CHAMP_A, WIDER_RANK_CHAMP_B, WIDER_RANK_REQUESTED_BRACKET)
-    assert after == before + 1, "exactly one real backfill_queue row must be written per miss"
+    assert after == before + 1, "exactly one backfill_queue row must be written per miss"
 
 
 def test_archetype_blurb_fallback_returns_real_champion_blurbs_not_404(app_server):
@@ -134,19 +121,15 @@ def test_archetype_blurb_fallback_returns_real_champion_blurbs_not_404(app_serve
     body = resp.json()
     assert body["status"] == "archetype_fallback"
     assert body["source"] == "archetype_fallback"
-    # Real Data Dragon lore blurbs -- not empty, not matchup-specific advice.
     assert len(body["champ_a_blurb"]) > 20
     assert len(body["champ_b_blurb"]) > 20
 
     after = _backfill_row_count(app_server, ARCHETYPE_CHAMP_A, ARCHETYPE_CHAMP_B, ARCHETYPE_RANK)
-    assert after == before + 1, "exactly one real backfill_queue row must be written per miss"
+    assert after == before + 1, "exactly one backfill_queue row must be written per miss"
 
 
 def test_wider_rank_fallback_latency_with_backfill_write_under_200ms(app_server):
-    # Uses a fresh rank string each call so the backfill write always
-    # actually happens (not an idempotency no-op) -- isolates the write's
-    # real cost inside the measured path every time, matching the required
-    # "with the queue write included" measurement.
+    # A fresh rank each call so the backfill write is always included in the timing.
     latencies_ms = []
     for i in range(10):
         params = {

@@ -1,26 +1,8 @@
+"""QLoRA fine-tune of Qwen3-4B-Instruct with bitsandbytes 4-bit (works on CPU too, just slowly).
+
+Defaults are the smoke-scale run: at most 500 sampled rows and 200 steps.
 """
-QLoRA smoke-scale fine-tune of Qwen/Qwen3-4B-Instruct-2507 on AGENT-11's
-train.jsonl (backend/app/finetune/data/train.jsonl).
-
-Compute gate (verified this session, see docs/decisions or the session log
-this file was written from): torch.cuda.is_available() is False on this
-Apple Silicon machine, but bitsandbytes 0.50.0 ships a real CPU/"generic"
-4-bit backend -- an actual BitsAndBytesConfig(load_in_4bit=True) load of
-Qwen/Qwen3-4B-Instruct-2507 (not a toy model) produced genuine NF4-packed
-uint8 weight tensors and a working forward+backward pass on this machine.
-That is the real, run result -- not a simulation -- so this script proceeds
-on CPU rather than blocking. This is slow (CPU, not GPU) but it is real
-4-bit quantization via bitsandbytes as specified, not a substituted scheme.
-
-Hard caps (both independently enforced, neither a fallback for the other):
-  (a) at most MAX_EXAMPLES=500 rows, a fixed random sample seeded with
-      SAMPLE_SEED, from train.jsonl.
-  (b) training stops at MAX_STEPS=200 optimizer steps if reached first.
-
-This is a SMOKE-SCALE run only. The full-scale fine-tune (full dataset,
-GPU hardware, more steps/epochs) is an explicit separate, later,
-human-triggered step -- out of scope here.
-"""
+import json
 import random
 from pathlib import Path
 
@@ -54,9 +36,7 @@ TARGET_MODULES = [
 
 def load_sampled_examples(path: Path = DATA_PATH, max_examples: int = MAX_EXAMPLES,
                            seed: int = SAMPLE_SEED) -> list[dict]:
-    """Fixed, seeded random sample of at most max_examples rows from path."""
-    import json
-
+    """Seeded random sample of at most max_examples rows from path."""
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     rng = random.Random(seed)
     if len(rows) <= max_examples:
@@ -66,9 +46,7 @@ def load_sampled_examples(path: Path = DATA_PATH, max_examples: int = MAX_EXAMPL
 
 def stratified_sample(rows: list[dict], n_abstention: int, n_non_abstention: int,
                        seed: int) -> list[dict]:
-    """Draws exactly n_abstention rows from the is_abstention=true partition
-    and exactly n_non_abstention rows from the is_abstention=false partition,
-    both via random.Random(seed).sample (without replacement)."""
+    """Exactly n_abstention abstention rows plus n_non_abstention others, sampled without replacement."""
     abstention_rows = [r for r in rows if r["is_abstention"]]
     non_abstention_rows = [r for r in rows if not r["is_abstention"]]
     rng = random.Random(seed)
@@ -76,10 +54,7 @@ def stratified_sample(rows: list[dict], n_abstention: int, n_non_abstention: int
 
 
 def oversample_to_count(rows: list[dict], target_count: int, seed: int) -> list[dict]:
-    """Repeats rows to reach exactly target_count: full_repeats whole
-    copies of rows, plus a seeded sample of the remainder (without
-    replacement) -- so every real row appears at least once before any
-    repeats. target_count must be >= len(rows)."""
+    """Repeat rows to exactly target_count (>= len(rows)); every row appears before any repeats."""
     n = len(rows)
     full_repeats = target_count // n
     remainder = target_count % n
@@ -92,8 +67,7 @@ def oversample_to_count(rows: list[dict], target_count: int, seed: int) -> list[
 
 def oversample_to_balance(abstention_rows: list[dict], non_abstention_rows: list[dict],
                            seed: int) -> list[dict]:
-    """Keeps every abstention row unchanged and repeats the non-abstention
-    rows to reach an exact 50/50 count via oversample_to_count."""
+    """All abstention rows plus non-abstention rows oversampled to the same count."""
     oversampled_non_abstention = oversample_to_count(non_abstention_rows, len(abstention_rows), seed)
     return list(abstention_rows) + oversampled_non_abstention
 
@@ -111,9 +85,7 @@ def build_dataset(rows: list[dict], tokenizer) -> Dataset:
 
 
 def load_quantized_model():
-    """Same NF4 4-bit scheme on both backends; compute dtype/device_map
-    adapt to whatever hardware is actually present (CPU on the Apple
-    Silicon machine the smoke runs used, CUDA when a real GPU is present)."""
+    """NF4 4-bit model on CUDA if available, else CPU."""
     on_cuda = torch.cuda.is_available()
     bnb_config = BitsAndBytesConfig(
         load_in_4bit=True,
@@ -142,12 +114,10 @@ def run_training(rows: list[dict] | None = None, output_dir: Path = OUTPUT_DIR,
                   max_steps: int = MAX_STEPS, num_train_epochs: float | None = None,
                   max_length: int = 512, optim: str = "adamw_torch",
                   save: bool = True) -> tuple[list[float], object]:
-    """Runs a QLoRA fine-tune. Returns (logged loss values, trainer). Defaults
-    match the original smoke-scale run (uniform-sample rows, OUTPUT_DIR,
-    batch size 2, MAX_STEPS). Pass rows= for a different sample (e.g.
-    oversample_to_balance's output), num_train_epochs= to train by epoch
-    count instead of max_steps (max_steps=-1 must be passed alongside it),
-    and save=False to skip writing the adapter (e.g. for a short benchmark)."""
+    """Run a QLoRA fine-tune; returns (logged losses, trainer). Defaults are the smoke run.
+
+    To train by epochs, pass num_train_epochs with max_steps=-1.
+    """
     if rows is None:
         rows = load_sampled_examples()
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)

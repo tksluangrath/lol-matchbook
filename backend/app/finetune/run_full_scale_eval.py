@@ -1,8 +1,4 @@
-"""
-AGENT-16: runs the existing eval.py harness (unchanged scoring logic) against
-AGENT-15's full-scale adapter, writing to a distinct results path so the
-original smoke-scale and balanced-diagnostic eval outputs are untouched.
-"""
+"""Run eval.py against the full-scale adapter, writing to its own results file."""
 import json
 from pathlib import Path
 
@@ -13,9 +9,7 @@ RESULTS_PATH = Path(__file__).parent / "artifacts" / "eval_results_full_scale.js
 
 CAVEAT = (
     "Full-scale run: balanced (50/50 oversampled) training set, 5 epochs "
-    "(1745 steps) on a real GPU (RTX 2070 SUPER, 8GB). See "
-    "docs/decisions/phase2-full-scale-finetune.md for the training run's "
-    "real batch-size/optimizer/epoch decisions and wall-clock."
+    "(1745 steps) on an RTX 2070 SUPER (8GB)."
 )
 
 if __name__ == "__main__":

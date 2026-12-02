@@ -1,9 +1,4 @@
-/**
- * Real WCAG 2.x relative-luminance / contrast-ratio calculation (the
- * standard formula, https://www.w3.org/TR/WCAG21/#dfn-relative-luminance),
- * used to verify the muted-grey states actually meet AA against the navy
- * background rather than assuming they do.
- */
+/** WCAG contrast ratio (https://www.w3.org/TR/WCAG21/#dfn-relative-luminance), used by tests. */
 function srgbChannelToLinear(c: number): number {
   const cs = c / 255
   return cs <= 0.03928 ? cs / 12.92 : ((cs + 0.055) / 1.055) ** 2.4

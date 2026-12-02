@@ -1,11 +1,5 @@
-"""
-POST /report -- lets a player flag a bug or a wrong-looking matchup call
-from the chat UI's /report command. Pure write, no model call: one real
-row in `reports` per submission, for a human to triage later. No
-automated action is taken on a report here -- that's a deliberate scope
-cut, matching /refresh's own "explicitly user/operator triggered, nothing
-automatic" stance.
-"""
+"""POST /report: store a bug or matchup-mistake report for a human to triage."""
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends

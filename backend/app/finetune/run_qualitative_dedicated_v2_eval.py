@@ -1,10 +1,4 @@
-"""
-Evaluates the v2 dedicated qualitative-only adapter (retrained on 76 rows,
-380 steps) against the same 10 held-out pairs as v1, for a direct
-before/after comparison. Reuses v1's scoring logic and GEN_KWARGS (confirmed
-best: no repetition penalty) verbatim, only the adapter dir and results
-path differ.
-"""
+"""Evaluate the v2 qualitative adapter on the same 10 held-out pairs, with v1's scoring."""
 import json
 from pathlib import Path
 
@@ -13,8 +7,7 @@ from app.finetune.run_qualitative_dedicated_eval import DATA_PATH, GEN_KWARGS, s
 
 ADAPTER_DIR = Path(__file__).parent / "artifacts" / "smoke-adapter-qualitative-dedicated-v2"
 RESULTS_PATH = Path(__file__).parent / "artifacts" / "eval_results_qualitative_dedicated_v2.json"
-# v2's training data averages 337.5 tokens/response (some up to 400) vs v1's
-# uniform 260 -- the eval budget needs matching headroom, not v1's 400.
+# v2 training responses run up to 400 tokens, so allow more headroom than v1.
 MAX_NEW_TOKENS = 600
 
 if __name__ == "__main__":

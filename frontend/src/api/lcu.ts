@@ -1,27 +1,10 @@
 /**
- * Real LcuClient, swapping in for lcu.mock.ts. Subscribes to the backend's
- * real /lcu WebSocket (backend/app/routers/lcu.py), which forwards
- * app.lcu.listener.LCUListener's real polling loop one push per tick.
- *
- * Real server messages, one JSON object per push:
- *   {"type": "idle"} -- client not running, no lockfile, or no active pick
- *     yet. Maps to `null` -- same "fall back to manual entry" state the
- *     mock already modeled for its own idle periods.
- *   {"type": "champ_select", champ_a, champ_b, role, rank} -- champ_b can
- *     itself be null (the real backend's index-matched opponent lookup,
- *     see listener.py's documented limitation, hasn't resolved yet) --
- *     only surfaced to the callback once both champions are known, since
- *     /advice needs both; a my-pick-only state is treated the same as
- *     `null` rather than firing a lookup that would 400.
+ * Listens to the backend's /lcu WebSocket for champ-select state.
+ * {"type": "idle"} and picks without an opponent yet both map to null.
  */
 import { DEFAULT_ADVICE_BASE_URL } from './advice'
 
-// Set on the hosted Render Static Site deploy (see ask.ts) -- unset
-// locally. LCU auto-detect polls 127.0.0.1 from wherever the *backend*
-// runs, so on Render that's Render's own container, never the visitor's
-// PC running League: the WebSocket would just idle forever instead of
-// ever detecting anything. Gated here rather than left to silently do
-// nothing, same reasoning as ask.ts's HOSTED_DEMO gate.
+// The hosted demo backend can't see the visitor's League client, so auto-detect is off there.
 export const HOSTED_DEMO = Boolean(import.meta.env.VITE_HOSTED_DEMO)
 
 export type LcuChampSelectState = {
@@ -58,10 +41,7 @@ export const lcuClient: LcuClient = {
         callback(null)
       }
     })
-    // A closed/errored connection just means no more pushes -- same "fall
-    // back to manual entry" state as an "idle" message, not a thrown error
-    // (unlike ask.ts's connection failure, nothing here is user-initiated
-    // or blocking, so there's no request to fail).
+    // A closed connection just means no more updates, not an error.
     ws.addEventListener('close', () => callback(null))
     ws.addEventListener('error', () => callback(null))
 

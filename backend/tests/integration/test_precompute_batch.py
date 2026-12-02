@@ -1,11 +1,4 @@
-"""
-Real integration test for app.data_pipeline.precompute.run_precompute_batch:
-real pgserver DB, real dedicated qualitative adapter generation (no mocks).
-Expected values in the pure-logic tests are hand-computed independently by
-reading app/finetune/data/heldout_context.jsonl directly (see this session's
-investigation), not derived by running the code and copying its output back
-in as "expected".
-"""
+"""run_precompute_batch with the real adapter on a temp pgserver DB. Expected stats come from heldout_context.jsonl."""
 import shutil
 import tempfile
 
@@ -18,8 +11,7 @@ from app.models import Advice, MatchupStat
 
 PATCH = "16.15.1"
 
-# Hand-computed from app/finetune/data/heldout_context.jsonl's real 'prompt'
-# context-block text (champ_a, champ_b, role) -> (rank, sample_size, win_rate_pct).
+# (champ_a, champ_b, role) -> (rank, sample_size, win_rate_pct), from heldout_context.jsonl.
 EXPECTED_PAIR_STATS = {
     ("Aatrox", "Kayle", "top"): ("emerald", 4, 50),
     ("Aatrox", "Quinn", "top"): ("emerald", 2, 0),
@@ -54,8 +46,7 @@ def test_split_into_sections_exact_labels():
 
 
 def test_split_into_sections_accepts_real_label_variants():
-    # "Mid-game:"/"Late game:" are real variants found in the v2 adapter's
-    # held-out generations (two-adapter diagnostic) with full real content.
+    # The v2 adapter sometimes writes these variants.
     text = "Early:  \nfoo.\n\nMid-game:  \nbar.\n\nLate game:  \nbaz."
     sections = split_into_sections(text)
     assert sections == {"early": "foo.", "mid": "bar.", "late": "baz."}
@@ -86,8 +77,7 @@ def precompute_result(migrated_db):
 def test_precompute_batch_writes_30_real_advice_rows_for_10_pairs(migrated_db, precompute_result):
     with migrated_db.connect() as conn:
         advice_rows = conn.execute(select(Advice)).fetchall()
-    # 10 pairs * 3 phases, minus any real grounding/section-split failures
-    # (logged in precompute_result["skipped"], never silently written).
+    # 10 pairs x 3 phases, minus skipped pairs.
     expected_written_pairs = 10 - len(precompute_result["skipped"])
     assert len(precompute_result["written_pairs"]) == expected_written_pairs
     assert len(advice_rows) == expected_written_pairs * 3
@@ -115,8 +105,7 @@ def test_precompute_batch_rerun_is_idempotent(migrated_db, precompute_result):
         before_stats = conn.execute(select(MatchupStat)).fetchall()
 
     rerun_result = run_precompute_batch(PATCH, engine=migrated_db)
-    # Second run must skip every pair before generating (no new model call
-    # needed) -- all 10 should show up as already_present, none regenerated.
+    # Every pair is skipped before generating.
     assert len(rerun_result["written_pairs"]) == 0
     assert len(rerun_result["already_present"]) == 10
 
@@ -128,13 +117,7 @@ def test_precompute_batch_rerun_is_idempotent(migrated_db, precompute_result):
 
 
 def test_precompute_batch_logs_incomplete_generation_instead_of_writing_fabricated_row(migrated_db):
-    # Real generation, deliberately budget-starved (max_new_tokens=5) so it
-    # cannot possibly complete all three labeled sections -- a real,
-    # reliable way to trigger split_into_sections returning None without
-    # mocking model output. (A wrong win_rate was considered instead, but
-    # this adapter almost never cites a percentage at all -- established in
-    # the two-adapter diagnostic -- so it would not reliably trigger
-    # fact_grounding_check's mismatch path.)
+    # max_new_tokens=5 can't produce three sections, so the split fails without mocking.
     pairs = load_sample_pairs(n=1)
 
     result = run_precompute_batch(

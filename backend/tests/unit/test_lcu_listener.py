@@ -1,12 +1,4 @@
-"""
-Unit tests for app.lcu.listener. No live League client is available in
-this environment (a real, stated limitation -- see the module's own
-docstring) -- these test the parts that are genuinely deterministic
-without one: real lockfile-format parsing, and the champ-select/rank
-response-parsing logic against the documented LCU JSON contract, with the
-network layer mocked (real HTTP calls to a live client can't be made
-here, per the same limitation).
-"""
+"""LCU listener: lockfile parsing and champ-select/rank parsing with the HTTP layer faked."""
 import pathlib
 
 import pytest
@@ -15,7 +7,6 @@ from app.lcu.listener import ChampSelectState, LCUListener, default_lockfile_pat
 
 
 def test_parse_lockfile_real_format():
-    # Real, documented format: name:pid:port:password:protocol
     info = parse_lockfile("LeagueClient:12345:54321:some-real-password:https")
     assert info == {
         "name": "LeagueClient", "pid": 12345, "port": 54321,
@@ -72,9 +63,7 @@ class _FakeResponse:
 
 
 class _FakeAsyncClient:
-    """Stands in for httpx.AsyncClient -- routes GET calls to pre-seeded
-    fake responses keyed by path, matching the documented LCU endpoint
-    shapes rather than a real live connection."""
+    """httpx.AsyncClient stand-in: returns canned responses by path."""
 
     def __init__(self, responses: dict):
         self._responses = responses
@@ -83,17 +72,15 @@ class _FakeAsyncClient:
         return self._responses[path]
 
 
-# Real, documented LCU champ-select session shape (myTeam/theirTeam arrays
-# with championId/assignedPosition) -- hand-built per the module docstring's
-# contract, not copied from a live response (none was available).
+# Hand-built from the documented LCU session shape.
 REAL_SESSION_SHAPE = {
     "myTeam": [
         {"championId": 0, "assignedPosition": "jungle"},
-        {"championId": 266, "assignedPosition": "top"},  # 266 = Aatrox's real Data Dragon numeric key
+        {"championId": 266, "assignedPosition": "top"},  # Aatrox
     ],
     "theirTeam": [
         {"championId": 0, "assignedPosition": ""},
-        {"championId": 10, "assignedPosition": ""},  # 10 = Kayle's real Data Dragon numeric key
+        {"championId": 10, "assignedPosition": ""},  # Kayle
     ],
 }
 

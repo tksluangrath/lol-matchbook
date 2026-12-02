@@ -1,12 +1,4 @@
-"""
-Launcher for the real sampling-retry regeneration: forces real regeneration
-(via force_regenerate_pairs(sampling_retry=True)) for exactly the top-109
-candidate pairs that still have no Advice row in the live DB after the
-ability-whitelist retry (docs/decisions/phase3-ability-whitelist-retry.md's
-7 remaining skips). Re-derives the real skip pool from the live DB right
-before running, same pattern as run_ability_whitelist_retry.py -- not
-hardcoded, in case anything's changed since that doc was written.
-"""
+"""Regenerate top-109 pairs still missing Advice, with sampled retries after a greedy failure."""
 import json
 import time
 
@@ -35,7 +27,7 @@ if __name__ == "__main__":
             (row["champ_a"], row["champ_b"], row["role"]) for row in ranked
             if (row["champ_a"], row["champ_b"], row["role"]) not in written_keys
         ]
-        print(f"real current skip pool: {len(targets)} pairs")
+        print(f"current skip pool: {len(targets)} pairs")
         print(json.dumps(targets, indent=2))
 
         t0 = time.time()

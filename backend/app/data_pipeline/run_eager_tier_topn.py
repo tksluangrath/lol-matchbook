@@ -1,15 +1,6 @@
-"""
-Launcher for the real eager-tier top-N precompute run. Reuses
-run_precompute_batch unmodified (generation, grounding-check, section-
-split, idempotency) -- only this file's job is to rank real candidates and
-build their real context, per the corrected formula in
-docs/decisions/phase3-eager-tier-precompute.md:
+"""Eager-tier precompute sized to an 8-hour budget: N = budget / measured seconds per pair.
 
-    N = floor(refresh_time_budget_seconds / real_measured_seconds_per_pair)
-
-No phase or rank-bracket multiplier: one real generation call already
-covers all three phases (confirmed throughout this project), and the real
-match data only ever supports one real rank bracket ("emerald").
+One generation covers all three phases, and there is only one rank bracket.
 """
 import json
 import time
@@ -19,7 +10,7 @@ from app.db_migrate import migrate
 
 PATCH = "16.15.1"
 REFRESH_BUDGET_SECONDS = 28800  # 8 hours
-MEASURED_SECONDS_PER_PAIR = 263.87  # real, fresh 5-pair timing sample this session
+MEASURED_SECONDS_PER_PAIR = 263.87  # 5-pair timing sample
 N = REFRESH_BUDGET_SECONDS // MEASURED_SECONDS_PER_PAIR  # floor division
 
 if __name__ == "__main__":
@@ -28,7 +19,7 @@ if __name__ == "__main__":
 
     ranked = rank_real_candidate_pairs()
     top_n_stats = ranked[:n]
-    print(f"building real context for top {len(top_n_stats)} candidates (real Data Dragon fetches)...")
+    print(f"building context for top {len(top_n_stats)} candidates...")
     pairs = [build_pair_with_context(r) for r in top_n_stats]
     print("done building context")
 

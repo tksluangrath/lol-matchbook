@@ -1,18 +1,6 @@
-"""
-POST /ask (WebSocket) -- the live follow-up path. Retrieval + the CPU-quantized
-model from app/llm/serve.py. This is the slower path; a few seconds of latency
-is acceptable here, unlike /advice. See docs/system-design.md section 2 and
-docs/build-plan.md Phase 4.
+"""/ask WebSocket: live follow-up chat (retrieval + local quantized model). Seconds of latency is fine.
 
-Request/response shape confirmed and reconciled against two real sources
-that disagreed: system-design.md's documented contract omits `role`
-(`{question, champ_a, champ_b, rank}`), but build_ask_context() (app/llm/
-context.py) requires it -- role is a first-class identity column
-(app/models.py) since a champion can be viable in more than one lane
-(phase0-role-scoping.md). This is the exact same multi-lane ambiguity gap
-already fixed for GET /advice (commit 06c5b41, "Require role on GET
-/advice"). Treated consistently here rather than reintroducing the gap:
-`role` is required in the request.
+`role` is required, same as GET /advice, since a champion can play more than one lane.
 """
 import asyncio
 
@@ -45,9 +33,7 @@ async def ask(websocket: WebSocket):
     session = db.SessionLocal()
     try:
         try:
-            # Retrieval (real DB query + real Data Dragon fetches) is
-            # blocking I/O -- off the event loop, same reasoning as
-            # stream_tokens for the generation itself.
+            # Blocking DB + HTTP I/O, so run it off the event loop.
             ask_context = await asyncio.to_thread(
                 build_ask_context,
                 session,
@@ -74,12 +60,7 @@ async def ask(websocket: WebSocket):
             await websocket.close()
             return
 
-        # Real fact-grounding check on the full generated response, the
-        # same check (unmodified) precompute.py's pipeline gates writes on.
-        # /ask streams live, so unlike precompute there's no "regenerate on
-        # failure" option without real added latency -- flag a failure to
-        # the client instead of either silently shipping an ungrounded
-        # claim or silently dropping content that already streamed.
+        # Same grounding check precompute uses. The text already streamed, so warn instead of regenerating.
         grounding = fact_grounding_check("".join(full_response), ask_context.grounding_source, ask_context.win_rate_pct)
         if not grounding["passed"]:
             await websocket.send_json({

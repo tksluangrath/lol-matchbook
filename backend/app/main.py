@@ -1,9 +1,4 @@
-"""
-FastAPI entrypoint. See docs/system-design.md section 2 (API contracts) and
-docs/build-plan.md Phase 4.
-
-Run locally with: uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-"""
+"""FastAPI entrypoint. Run locally with: uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload"""
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -18,11 +13,7 @@ from app.routers import advice, ask, lcu, refresh, report
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Starts pgserver in-process and points app.db's engine/SessionLocal at
-    # it -- the decision app/db.py's module docstring used to leave open.
-    # get_db() re-reads SessionLocal from app.db's namespace on every call,
-    # so reassigning it here (after routers already imported get_db) still
-    # takes effect for every request.
+    # Point app.db at pgserver; get_db() reads SessionLocal per call, so this applies to all routers.
     server, engine = migrate()
     db.engine = engine
     db.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -33,7 +24,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="lol-matchbook backend", lifespan=lifespan)
 
-# Dev-scoped Vite origins plus the real deployed Render Static Site.
+# Local Vite dev server plus the deployed Render static site.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -60,5 +51,4 @@ def health():
 if __name__ == "__main__":
     import uvicorn
 
-    # bind to localhost only -- never 0.0.0.0, see docs/testing-strategy.md
     uvicorn.run(app, host=settings.backend_host, port=settings.backend_port)

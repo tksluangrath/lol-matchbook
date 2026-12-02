@@ -1,11 +1,4 @@
-/**
- * Real champion names for /advice command parsing, fetched from the same
- * Data Dragon endpoint/patch the backend uses throughout this project
- * (app/data_pipeline/data_dragon.py, app/finetune/qualitative_advice.py) --
- * not a second, hardcoded list. No frontend picker/list existed before
- * this, so this is the real source fetched fresh, not a reuse of an
- * existing frontend list.
- */
+/** Champion names from Data Dragon, same patch the backend uses. Cached after the first fetch. */
 const DDRAGON_CHAMPION_LIST_URL = 'https://ddragon.leagueoflegends.com/cdn/{patch}/data/en_US/champion.json'
 const PATCH = '16.15.1'
 

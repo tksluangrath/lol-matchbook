@@ -1,35 +1,11 @@
-"""
-LCU (League Client Update) listener -- reads live champ-select state from the
-League client's own local API. This is unofficial/undocumented by Riot (not
-part of developer.riotgames.com), separate from the Riot public API pipeline
-in app/data_pipeline/. See docs/adr-001-architecture.md Context section and
-docs/system-design.md ("LCU listener" component).
+"""Reads live champ-select state from the League client's local (unofficial) LCU API.
 
-Mechanism: the League client writes a `lockfile` to its install directory on
-launch, containing `name:pid:port:password:protocol` (colon-separated).
-Connects to `https://127.0.0.1:<port>` with Basic Auth (user "riot", the
-lockfile password) and a self-signed cert the client generates fresh per
-launch -- verification is deliberately disabled for this, not a security
-bug: it's a loopback-only connection to a process this same machine's user
-already launched, the same trust model every community LCU tool (Blitz,
-Porofessor, op.gg) uses.
+The client writes a lockfile (`name:pid:port:password:protocol`) on launch; we connect to
+https://127.0.0.1:<port> with Basic Auth. TLS verify is off: the cert is self-signed per launch
+and the connection is loopback-only.
 
-Real, honest limitation, not papered over: `/lol-champ-select/v1/session`'s
-`theirTeam` entries frequently have an empty `assignedPosition` for the
-enemy team in solo/duo queue (only `myTeam`'s own assigned position is
-reliably populated) -- there is no fully-documented, guaranteed way to know
-exactly which enemy pick is "my lane opponent" from this endpoint alone.
-This module resolves it the same way community overlay tools do: matching
-`myTeam`/`theirTeam` by list index, on the (usually true, not guaranteed)
-assumption both teams' picks are ordered by the same role sequence. Verified
-against the documented API contract only -- no live League client was
-available in this environment to confirm real champ-select session JSON
-shapes/behavior end to end.
-
-Rank comes from a separate LCU endpoint entirely
-(`/lol-ranked/v1/current-ranked-stats`), not champ-select session -- polled
-alongside it, best-effort (missing/errored ranked data degrades to "unranked"
-rather than failing the whole champ-select push).
+Enemy laner is matched by list index because theirTeam's assignedPosition is often empty in
+solo/duo. Usually right, not guaranteed. Untested against a live client.
 """
 import asyncio
 import pathlib
@@ -44,9 +20,7 @@ CHAMP_SELECT_SESSION_PATH = "/lol-champ-select/v1/session"
 RANKED_STATS_PATH = "/lol-ranked/v1/current-ranked-stats"
 SOLO_DUO_QUEUE_TYPE = "RANKED_SOLO_5x5"
 
-# Real, documented per-OS League install locations. Windows/macOS are the
-# two Riot officially ships a client for; no Linux client exists to default
-# a path for.
+# Riot only ships Windows and macOS clients.
 _DEFAULT_LOCKFILE_PATHS = {
     "win32": pathlib.Path("C:/Riot Games/League of Legends/lockfile"),
     "darwin": pathlib.Path("/Applications/League of Legends.app/Contents/LoL/lockfile"),
@@ -54,9 +28,7 @@ _DEFAULT_LOCKFILE_PATHS = {
 
 
 def default_lockfile_path() -> pathlib.Path | None:
-    """None on a platform with no known default (e.g. Linux, no official
-    client) -- caller must pass lockfile_path explicitly there, this isn't
-    a hard failure."""
+    """None where there's no known default (e.g. Linux); pass lockfile_path explicitly."""
     return _DEFAULT_LOCKFILE_PATHS.get(sys.platform)
 
 
@@ -69,9 +41,7 @@ class LockfileInfo(TypedDict):
 
 
 def parse_lockfile(content: str) -> LockfileInfo:
-    """Parses the real, documented lockfile format:
-    `name:pid:port:password:protocol`. Raises ValueError on malformed
-    content rather than silently returning a partial/wrong result."""
+    """Parse `name:pid:port:password:protocol`; ValueError if malformed."""
     parts = content.strip().split(":")
     if len(parts) != 5:
         raise ValueError(f"malformed lockfile content: expected 5 colon-separated fields, got {len(parts)}")
@@ -93,22 +63,14 @@ class LCUListener:
         self._champion_by_id: dict[int, str] | None = None
 
     def read_lockfile(self) -> LockfileInfo | None:
-        """None if the client isn't running (missing lockfile) -- a normal
-        idle state per docs/system-design.md, not an error. Re-read on every
-        call rather than cached: port/password rotate on every client
-        launch, and this project established re-checking liveness rather
-        than trusting a stale cached handle (same reasoning as
-        db_migrate.py's start_pgserver, per docs/decisions/
-        phase0-pgserver-spike.md)."""
+        """None if the client isn't running. Not cached: port/password change every launch."""
         if self.lockfile_path is None or not self.lockfile_path.exists():
             return None
         return parse_lockfile(self.lockfile_path.read_text(encoding="utf-8"))
 
     async def _champion_name(self, champion_id: int) -> str | None:
-        """Numeric LCU championId -> real Data Dragon champion key (e.g.
-        266 -> "Aatrox"). Cached for this listener's lifetime -- the
-        champion roster doesn't change mid-session."""
-        if champion_id == 0:  # LCU's real "not picked yet" sentinel
+        """LCU championId -> Data Dragon key (266 -> "Aatrox"), cached per listener."""
+        if champion_id == 0:  # not picked yet
             return None
         if self._champion_by_id is None:
             patch = get_current_patch()
@@ -117,10 +79,7 @@ class LCUListener:
         return self._champion_by_id.get(champion_id)
 
     async def _fetch_rank(self, client: httpx.AsyncClient) -> str:
-        """Best-effort: a missing/errored ranked-stats call degrades to
-        "unranked" rather than dropping the whole champ-select push -- rank
-        genuinely may not exist yet (a fresh account, or this queue type
-        never played)."""
+        """Solo/duo tier, or "unranked" on any error (new accounts may have no rank)."""
         try:
             resp = await client.get(RANKED_STATS_PATH)
             resp.raise_for_status()
@@ -133,7 +92,7 @@ class LCUListener:
 
     async def _read_session_state(self, client: httpx.AsyncClient) -> ChampSelectState | None:
         resp = await client.get(CHAMP_SELECT_SESSION_PATH)
-        if resp.status_code == 404:  # real LCU response when no champ-select session is active
+        if resp.status_code == 404:  # no active champ select
             return None
         resp.raise_for_status()
         session = resp.json()
@@ -142,14 +101,13 @@ class LCUListener:
         their_team = session.get("theirTeam", [])
         my_pick = next((p for p in my_team if p.get("championId")), None)
         if my_pick is None:
-            return None  # I haven't locked/hovered anything yet -- nothing real to report
+            return None  # nothing hovered or locked yet
 
         champ_a = await self._champion_name(my_pick["championId"])
         if champ_a is None:
             return None
 
-        # Index-match fallback for the enemy laner -- see module docstring's
-        # real, documented limitation on theirTeam.assignedPosition.
+        # Enemy laner by index; see module docstring.
         my_index = my_team.index(my_pick)
         champ_b = None
         if my_index < len(their_team):
@@ -161,15 +119,7 @@ class LCUListener:
         return ChampSelectState(champ_a=champ_a, champ_b=champ_b, role=role, rank=rank)
 
     async def poll_session(self) -> AsyncIterator[ChampSelectState | None]:
-        """Polls at self.poll_interval_s and yields the current state on
-        every tick -- None whenever the client isn't running, no lockfile
-        exists, or no active pick exists yet (caller falls back to manual
-        entry in all three cases, they're not distinguished downstream).
-        Runs until cancelled (e.g. the frontend's WebSocket disconnects) --
-        callers own their own asyncio.sleep loop around this generator, this
-        method does not loop internally beyond re-reading the lockfile and
-        emitting one value per real poll tick, per this project's async-
-        generator convention (app.llm.serve.stream_tokens)."""
+        """Yield the current state every poll_interval_s until cancelled; None when there's nothing to show."""
         while True:
             lock = self.read_lockfile()
             if lock is None:
@@ -178,11 +128,11 @@ class LCUListener:
                 async with httpx.AsyncClient(
                     base_url=f"https://127.0.0.1:{lock['port']}",
                     auth=("riot", lock["password"]),
-                    verify=False,  # self-signed cert -- see module docstring's trust-model note
+                    verify=False,  # self-signed loopback cert
                     timeout=5.0,
                 ) as client:
                     try:
                         yield await self._read_session_state(client)
                     except httpx.HTTPError:
-                        yield None  # client mid-restart / transient -- normal degraded state, not fatal
+                        yield None  # client restarting or transient error
             await asyncio.sleep(self.poll_interval_s)

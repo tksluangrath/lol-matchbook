@@ -1,13 +1,4 @@
-"""
-Real integration test for the POST /ask WebSocket: real uvicorn server,
-real websockets client (not FastAPI's in-process TestClient, matching the
-standard test_advice_endpoint.py already uses for /advice), real GGUF
-generation via app.llm.serve, real GPU-non-engagement check during a live
-generation (same standard as phase4-gguf-conversion.md).
-
-Skips (not fails) if the real GGUF model isn't built yet -- this test
-proves the endpoint, it doesn't re-run the multi-minute conversion.
-"""
+"""/ask WebSocket over a real uvicorn server with real GGUF generation. Skips if the GGUF isn't built."""
 import json
 import threading
 import time
@@ -32,12 +23,11 @@ GGUF_PATH = (
 @pytest.fixture(scope="module")
 def ask_app_server():
     if not GGUF_PATH.exists():
-        pytest.skip(f"no GGUF model at {GGUF_PATH} -- run the phase4 conversion first")
+        pytest.skip(f"no GGUF model at {GGUF_PATH} -- run the GGUF conversion first")
 
-    server, engine = migrate()  # DEFAULT_PGDATA -- the real, persistent local DB
+    server, engine = migrate()  # persistent dev DB
 
-    # Real precompute, 1 pair -- gives /ask a real MatchupStat row to build
-    # the stats block from (idempotent no-op if it's already written).
+    # Gives /ask a MatchupStat row (no-op if already written).
     pairs = load_sample_pairs(n=1)
     run_precompute_batch(PATCH, engine=engine, pairs=pairs)
 
@@ -47,10 +37,10 @@ def ask_app_server():
     uv_server = uvicorn.Server(config)
     thread = threading.Thread(target=uv_server.run, daemon=True)
     thread.start()
-    deadline = time.time() + 15  # app.main's own lifespan does a real migrate() too
+    deadline = time.time() + 15  # the app's lifespan runs migrate() too
     while not uv_server.started and time.time() < deadline:
         time.sleep(0.05)
-    assert uv_server.started, "real uvicorn server did not start in time"
+    assert uv_server.started, "uvicorn server did not start in time"
 
     try:
         yield {"ws_url": f"ws://127.0.0.1:{PORT}/ask", "pair": pairs[0]}
@@ -58,7 +48,7 @@ def ask_app_server():
         uv_server.should_exit = True
         thread.join(timeout=5)
         engine.dispose()
-        server.cleanup()  # graceful pg_ctl stop -- does NOT delete DEFAULT_PGDATA's on-disk data
+        server.cleanup()  # stops Postgres; keeps the data
 
 
 def test_ask_streams_a_real_response_in_order(ask_app_server):
@@ -73,7 +63,7 @@ def test_ask_streams_a_real_response_in_order(ask_app_server):
         chunks = []
         msg_types = []
         while True:
-            raw = ws.recv(timeout=180)  # real CPU generation, this project's observed range up to ~260s/pair
+            raw = ws.recv(timeout=180)  # CPU generation is slow
             msg = json.loads(raw)
             msg_types.append(msg["type"])
             if msg["type"] == "chunk":
@@ -81,10 +71,10 @@ def test_ask_streams_a_real_response_in_order(ask_app_server):
             elif msg["type"] == "done":
                 break
             elif msg["type"] == "error":
-                pytest.fail(f"/ask returned a real error: {msg['message']}")
+                pytest.fail(f"/ask returned an error: {msg['message']}")
 
     assert msg_types[-1] == "done"
-    assert len(chunks) > 1, "expected multiple real streamed chunks, not one buffered blob"
+    assert len(chunks) > 1, "expected multiple streamed chunks, not one buffered blob"
     full_text = "".join(chunks)
     assert full_text.strip() != ""
     print(f"ASK_REAL_RESPONSE: {full_text!r}")
@@ -98,7 +88,6 @@ def test_ask_rejects_malformed_request_cleanly(ask_app_server):
         assert msg["type"] == "error"
         assert "champ_a" in msg["message"] or "missing" in msg["message"].lower()
 
-        # Server closes the connection after a malformed request -- confirm
-        # it doesn't hang the socket open waiting for more input.
+        # The server should close the socket, not wait for more input.
         with pytest.raises((websockets.exceptions.ConnectionClosed, TimeoutError)):
             ws.recv(timeout=5)

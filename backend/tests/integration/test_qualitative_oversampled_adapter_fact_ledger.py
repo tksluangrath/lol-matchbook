@@ -1,10 +1,4 @@
-"""
-fact_ledger.md countermeasure re-verified against AGENT-23's
-smoke-adapter-qualitative-oversampled/ specifically -- not assumed passing
-because it passed on the five prior adapters. Same two required checks:
-PeftModel type check AND a real weight-tensor diff against a freshly
-loaded, untouched base model.
-"""
+"""The oversampled qualitative adapter must load as a PeftModel and change at least one weight."""
 import re
 from pathlib import Path
 
@@ -32,8 +26,7 @@ def test_oversampled_adapter_is_real_peft_model_and_differs_from_base():
 
     finetuned = PeftModel.from_pretrained(base_model, str(OUTPUT_DIR_OVERSAMPLED))
     assert isinstance(finetuned, PeftModel), (
-        "loaded object is not a PeftModel -- exactly the fact_ledger.md bug "
-        "(silently scoring the base model instead of the adapter)"
+        "loaded object is not a PeftModel (would silently score the base model)"
     )
 
     merged = finetuned.merge_and_unload()

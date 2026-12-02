@@ -1,26 +1,8 @@
-/**
- * Slash-command parsing for the chat input. Only input starting with `/`
- * reaches this module -- everything else keeps going to /ask unchanged
- * (App.tsx makes that routing decision, not this file).
- *
- * Fixes the earlier confusion where `/advice kayn vs warwick` silently
- * fell through to /ask and got echoed like plain text: any unrecognized
- * slash input now returns an explicit `unrecognized` result instead of
- * nothing / an /ask echo.
- */
+/** Parses slash commands from the chat input. Plain text goes to /ask (App.tsx decides that). */
 
-// Real values confirmed against the live DB (Advice.role / Advice.rank_bracket
-// distinct columns) -- not guessed. The backend's canonical role string is
-// now 'support' (app/data_pipeline/aggregate.py maps Riot's raw "UTILITY"
-// team_position to it) -- 'utility' is accepted here only as a typed alias,
-// via ROLE_ALIASES below, so old habits/muscle memory still resolve.
+// Role values match the backend. "utility" is accepted as an alias for "support".
 export const REAL_ROLES = ['top', 'jungle', 'middle', 'bottom', 'support'] as const
-// Every real precomputed row is rank_bracket="emerald" (the only bracket the
-// real match-data source ever supported -- see aggregate.py); the other
-// tiers are still accepted input values because /advice's wider-rank
-// fallback (routers/advice.py) serves the emerald row for any rank request
-// that misses at its exact tier, and a real player might reasonably be at
-// any of them.
+// Only emerald has precomputed data. Other ranks fall back to it on the backend.
 export const REAL_RANKS = [
   'iron', 'bronze', 'silver', 'gold', 'platinum', 'emerald', 'diamond',
   'master', 'grandmaster', 'challenger',
@@ -31,9 +13,7 @@ export type Rank = (typeof REAL_RANKS)[number]
 
 const ROLE_ALIASES: Record<string, Role> = { utility: 'support' }
 
-// 'bug' | 'matchup_mistake' -- kept in sync with backend/app/models.py's
-// Report.category CheckConstraint by hand (small, fixed set, not worth a
-// shared schema for two literal strings).
+// Must match Report.category in backend/app/models.py.
 export const REPORT_CATEGORIES = ['bug', 'matchup'] as const
 type ReportSubcommand = (typeof REPORT_CATEGORIES)[number]
 export type ReportCategory = 'bug' | 'matchup_mistake'
@@ -51,16 +31,14 @@ export type ParsedCommand =
   | { kind: 'report_incomplete'; message: string }
   | { kind: 'unrecognized'; raw: string }
 
-/** Structured, not a flat string -- rendered as a real list in the UI
- * (MessageList's 'help' case), not newline-joined text that a plain
- * <article> would collapse into one run-on line. */
+/** Rendered as a list by MessageList. */
 export const HELP_COMMANDS: { command: string; description: string }[] = [
   { command: '/help', description: 'Show this list' },
   {
     command: '/advice <champA> vs <champB> [rank] [role]',
-    description: 'Real precomputed matchup advice',
+    description: 'Matchup advice for early, mid, and late game',
   },
-  { command: '/ask <question>', description: 'Placeholder only, not real retrieval yet' },
+  { command: '/ask <question>', description: 'Ask a follow-up question (or just type it)' },
   {
     command: '/report <bug|matchup> <message>',
     description: 'Flag a bug or a wrong-looking matchup call',
@@ -73,19 +51,13 @@ function normalizeChampName(s: string): string {
 }
 
 /**
- * A handful of real Data Dragon keys that don't just differ from the common
- * name by punctuation/spacing (which normalizeChampName already handles) --
- * they're a different word entirely, confirmed against the real live
- * champion.json for patch 16.15.1, not guessed:
- *   - "Wukong" (what every player types) -> real key "MonkeyKing"
- * Only real, verified mismatches belong here -- not a speculative list.
+ * Data Dragon keys that are a different word from what players type.
  */
 const CHAMPION_NAME_ALIASES: Record<string, string> = {
   wukong: 'monkeyking',
 }
 
-/** Matches `raw` against the real Data Dragon champion list, returning the real
- * spelling on success. Case/punctuation-insensitive; not a second hardcoded list. */
+/** Finds `raw` in the champion list, ignoring case and punctuation. Returns the proper name. */
 export function matchChampion(raw: string, realChampionNames: string[]): string | null {
   const normalized = normalizeChampName(raw)
   if (!normalized) return null
@@ -110,10 +82,7 @@ function parseAdvice(argsText: string, realChampionNames: string[]): ParsedComma
 
   const champARaw = parts[0].trim()
 
-  // champB's raw name can be multiple words (e.g. "Miss Fortune", "Aurelion
-  // Sol") -- pull rank/role tokens out from anywhere in the trailing text
-  // first, and whatever's left over (in order) is champB's name, not just
-  // the first token after "vs".
+  // champB can be several words ("Miss Fortune"), so pull out rank/role tokens first.
   const tokens = parts[1].trim().split(/\s+/)
   let rank: Rank | undefined
   let role: Role | undefined

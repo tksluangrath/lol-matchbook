@@ -1,11 +1,4 @@
-"""
-Launcher for the real ability-whitelist retry: forces real regeneration
-(via force_regenerate_pairs, unmodified) for every one of the top-109
-ranked candidate pairs that currently has no Advice row in the live DB --
-re-derived for real against the live DB right before this run (not
-assumed from the prior 27-skip doc), per docs/decisions/phase3-ability-
-whitelist-retry.md.
-"""
+"""Regenerate every top-109 candidate pair that has no Advice row yet."""
 import json
 import time
 
@@ -34,7 +27,7 @@ if __name__ == "__main__":
             (row["champ_a"], row["champ_b"], row["role"]) for row in ranked
             if (row["champ_a"], row["champ_b"], row["role"]) not in written_keys
         ]
-        print(f"real current skip pool: {len(targets)} pairs")
+        print(f"current skip pool: {len(targets)} pairs")
         print(json.dumps(targets, indent=2))
 
         t0 = time.time()

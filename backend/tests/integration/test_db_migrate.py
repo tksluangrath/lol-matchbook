@@ -1,12 +1,4 @@
-"""
-Integration test: app.db_migrate.migrate() creates every table/column from
-app.models.Base against a real pgserver instance (docs/decisions/
-phase0-pgserver-spike.md's validated start/stop method), not a mock.
-
-EXPECTED_COLUMNS below is transcribed by hand from backend/app/models.py
-(AGENT-7's finalized schema, read directly, not derived by running
-db_migrate and copying its own output back in as "expected").
-"""
+"""migrate() creates every table and column on a real pgserver. EXPECTED_COLUMNS is transcribed from models.py."""
 import shutil
 import tempfile
 
@@ -90,9 +82,7 @@ def test_table_has_expected_columns(migrated_db, table_name):
 
 
 def test_advice_tier_check_constraint_rejects_invalid_value(migrated_db):
-    # models.py declares CheckConstraint("tier IN ('eager','lazy')") on
-    # advice -- confirm the real DB actually enforces it, not just that
-    # SQLAlchemy's Python-side model declares it.
+    # The DB itself must enforce the tier CHECK constraint.
     from sqlalchemy import text
     from sqlalchemy.exc import IntegrityError
 
@@ -111,8 +101,6 @@ def test_advice_tier_check_constraint_rejects_invalid_value(migrated_db):
 
 
 def test_migrate_is_idempotent_rerun(migrated_db):
-    # Re-running create_all against a DB that already has the tables must
-    # not error (create_all only adds missing tables/skips existing ones).
     Base.metadata.create_all(migrated_db)
     inspector = inspect(migrated_db)
     assert "advice" in inspector.get_table_names()

@@ -1,23 +1,4 @@
-"""
-Unit tests for app.llm.context.build_ask_context.
-
-Real pgserver DB (same fixture pattern as test_forced_regeneration_scope.py)
-and real Data Dragon kit-text fetches (same convention as
-test_precompute_batch.py -- this project does not mock the Data Dragon
-fetch, only the model call). Aatrox/Kayle (top lane) reused as the real
-fixture pair already used throughout this project's docs/data.
-
-build_ask_context now returns an AskContext (prompt, grounding_source,
-win_rate_pct) instead of a plain string -- a deliberate, real contract
-change made alongside the phase4-ask-quality-fix work (docs/decisions/
-phase4-ask-quality-fix.md): the grounding_source and win_rate_pct are
-needed by routers/ask.py's real fact_grounding_check call, the same check
-precompute.py already gates writes on.
-
-Expected values are hand-computed from the real format strings in
-app.data_pipeline.precompute.build_pair_with_context and
-app.llm.context.NO_DATA_NOTE, not copied from running the implementation.
-"""
+"""build_ask_context against a temp pgserver DB and live Data Dragon (only the model is ever mocked)."""
 import shutil
 import tempfile
 
@@ -103,8 +84,7 @@ def test_build_ask_context_falls_back_to_no_data_note_when_no_row_at_any_rank(db
 
 
 def test_build_ask_context_widens_rank_bracket_when_exact_rank_missing(db):
-    # Row exists at "emerald" only; request comes in for a different rank
-    # string -- same wider-rank-bracket fallback routers/advice.py uses.
+    # Only an emerald row exists; a diamond request should fall back to it.
     _seed_stat(db, "Aatrox", "Kayle", "top", "emerald", "early", 0.33, 3)
 
     from sqlalchemy.orm import Session
@@ -122,9 +102,6 @@ def test_build_ask_context_widens_rank_bracket_when_exact_rank_missing(db):
 
 
 def test_build_ask_context_includes_real_precomputed_advice_as_grounding(db):
-    # The real gap this test guards against: /ask previously never queried
-    # Advice at all, so the already-generated, already-good precomputed
-    # text never reached the model as context.
     _seed_advice(db, "Aatrox", "Kayle", "top", "emerald", {
         "early": "Aatrox should avoid early skirmishes.",
         "mid": "Kayle should look for picks with Radiant Blast.",
@@ -155,10 +132,7 @@ def test_build_ask_context_omits_precomputed_notes_when_none_exist(db):
 
 
 def test_build_ask_context_omits_precomputed_notes_for_abstention_rows(db):
-    # A real champion pair, not the ThinData/Opponent placeholders used
-    # elsewhere in this project for DB-only tests: build_ask_context always
-    # fetches real Data Dragon kit text regardless of Advice/abstention
-    # status, so a fake champion name legitimately 403s here.
+    # Real champions: build_ask_context always fetches kit text, and fake names 403.
     _seed_advice(
         db, "Aatrox", "Kayle", "top", "iron",
         {"early": "", "mid": "", "late": ""},

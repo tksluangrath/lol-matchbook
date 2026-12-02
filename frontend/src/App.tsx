@@ -25,9 +25,7 @@ export default function App() {
     setMessages((prev) => [...prev, message])
   }
 
-  // Shared by the LCU auto-detect path and the /advice command -- both real
-  // /advice callers render through this one fetch+classify+render path
-  // rather than each having their own.
+  // Used by both LCU auto-detect and the /advice command.
   async function fetchAndRenderAdvice(champA: string, champB: string, role: string, rank: string) {
     try {
       const result = await fetchAdvice({ champA, champB, role, rank })
@@ -47,9 +45,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    // On the hosted demo, the backend can never see the visitor's local
-    // League client (see lcu.ts's HOSTED_DEMO comment) -- say so once
-    // instead of leaving auto-detect silently doing nothing forever.
+    // The hosted demo can't see the local League client, so say so once.
     if (HOSTED_DEMO) {
       pushMessage({
         id: nextId(),
@@ -59,11 +55,7 @@ export default function App() {
       return
     }
 
-    // The real listener polls every ~1.5s and re-pushes the same state on
-    // every tick while champ-select is ongoing (unlike the mock, which
-    // fired once) -- only fire a real advice lookup when the state
-    // actually changed, so this doesn't spam /advice or repeat the "Champ
-    // select detected" message once per poll.
+    // The listener re-sends the same state every poll. Only look up advice when it changes.
     const unsubscribe = lcuClient.onChampSelect((state) => {
       const changed =
         state?.champA !== champSelectRef.current?.champA ||
@@ -139,9 +131,7 @@ export default function App() {
 
     setBusy(true)
     try {
-      // Only /advice needs the real champion list -- skip the network call
-      // for /help, /ask, and anything else (the fetch is cached after the
-      // first real /advice command anyway, via championList.ts).
+      // Only /advice needs the champion list.
       const commandWord = text.trim().slice(1).split(/\s+/)[0]?.toLowerCase()
       const championNames = commandWord === 'advice' ? await fetchChampionNames() : []
       const command = parseSlashCommand(text, championNames)
@@ -185,11 +175,8 @@ export default function App() {
     <div className="app-shell">
       <header className="app-header">
         <div className="app-header__inner">
-          <span className="hex-mark" aria-hidden="true" />
-          <div className="app-header__titles">
-            <p className="app-header__eyebrow">Lane Intelligence</p>
-            <h1>Matchup Copilot</h1>
-          </div>
+          <h1>lol-matchbook</h1>
+          <p>League matchup advice</p>
         </div>
       </header>
       <main className="app-main">

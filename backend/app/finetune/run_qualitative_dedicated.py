@@ -1,12 +1,4 @@
-"""
-Launcher for the dedicated qualitative-advice adapter (two-adapter/two-stage
-approach, per docs/decisions/phase2-qualitative-oversampling-diagnostic.md's
-recommendation). Trains on the 40 qualitative_advice_train.jsonl rows only
--- no win-rate rows mixed in -- so the adapter's whole step budget goes to
-this task instead of being diluted or contended with a 500-row majority
-task. Same LoRA config and max_steps=200 as AGENT-21's original combined
-run, just undiluted.
-"""
+"""Train the qualitative-only adapter on the 40 qualitative rows (no win-rate rows mixed in)."""
 import json
 import time
 from pathlib import Path

@@ -1,11 +1,4 @@
-"""
-Unit test for the ability-name whitelist added to build_generation_prompt
-(app.finetune.qualitative_advice), per docs/decisions/phase3-ability-
-whitelist-retry.md. Fixtures are trimmed real Warwick/Viego Data Dragon
-detail JSON (passive + spell names fetched for real this session via
-fetch_champion_detail -- see that fetch's real output in the task's
-investigation notes), not invented names.
-"""
+"""Ability-name whitelist in build_generation_prompt. Fixtures are trimmed Warwick/Viego Data Dragon data."""
 from app.finetune.qualitative_advice import ability_names, build_generation_prompt
 
 
@@ -45,12 +38,9 @@ def test_ability_names_extracts_real_passive_and_spell_names_in_kit_order():
 
 def test_build_generation_prompt_contains_exact_real_ability_names():
     prompt = build_generation_prompt(_row(), WARWICK_DETAIL, VIEGO_DETAIL)
-    # These are the two real near-miss hallucinations found in the eager-
-    # tier skip investigation ("Primal Howls", "Hallowed Path") -- the
-    # whitelist must contain the real, correctly-spelled names verbatim.
+    # The model used to write "Primal Howls" and "Hallowed Path".
     assert "Primal Howl" in prompt
     assert "Harrowed Path" in prompt
-    # And must not contain the invented misspellings themselves.
     assert "Primal Howls" not in prompt
     assert "Hallowed Path" not in prompt
 

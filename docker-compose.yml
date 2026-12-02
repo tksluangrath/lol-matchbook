@@ -1,8 +1,4 @@
-# Dev/CI convenience only -- not the product's deployment path (that's Tauri +
-# PyInstaller, docs/build-plan.md Phase 6). One service: pgserver runs
-# embedded inside the backend container itself (docs/tech-stack.md #4), not
-# as a separate postgres service -- that's the whole point of pgserver.
-# See docs/decisions/phase-docker-dev-ci-setup.md.
+# Dev/CI only. Postgres runs inside the backend container via pgserver.
 
 services:
   backend:

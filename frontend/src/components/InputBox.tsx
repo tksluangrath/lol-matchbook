@@ -8,11 +8,7 @@ type Props = {
   disabled?: boolean
 }
 
-// Recognized as already-present rank/role tokens in a typed /advice command,
-// so the dropdowns don't double-append onto text the user already typed
-// them into (REAL_ROLES no longer includes 'utility' -- see commands.ts --
-// but it's still a real thing someone might type, so it's checked for here
-// too).
+// If the user already typed a rank or role, don't append the dropdown values.
 const RANK_OR_ROLE_TOKEN = new RegExp(`\\b(${[...REAL_RANKS, ...REAL_ROLES, 'utility'].join('|')})\\b`, 'i')
 
 export function InputBox({ onSubmit, disabled }: Props) {
@@ -24,8 +20,7 @@ export function InputBox({ onSubmit, disabled }: Props) {
     event.preventDefault()
     let trimmed = value.trim()
     if (!trimmed) return
-    // Only /advice takes rank/role -- append the dropdown picks so typing
-    // them is optional, but leave alone if the user already typed them.
+    // Only /advice uses rank and role.
     if (/^\/advice\b/i.test(trimmed) && !RANK_OR_ROLE_TOKEN.test(trimmed)) {
       trimmed = `${trimmed} ${rank} ${role}`
     }

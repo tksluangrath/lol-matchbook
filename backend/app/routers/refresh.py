@@ -1,25 +1,7 @@
-"""
-POST /refresh -- triggers the offline pipeline. Explicitly user-triggered,
-never scheduled to auto-run while the game might be open. See
-docs/system-design.md section 2 and docs/build-plan.md Phase 8.
+"""POST /refresh: user-triggered precompute pass (rank pairs, fetch context, generate, write).
 
-Real pipeline, not reinvented: rank_real_candidate_pairs() (match pull +
-aggregation, already real and tested -- app.data_pipeline.aggregate) ->
-build_pair_with_context() (real Data Dragon kit fetch) -> run_precompute_
-batch() (generation + the idempotent ON CONFLICT DO NOTHING write + skip-
-on-grounding-failure behavior already established and tested in
-precompute.py). No separate retrieval-rebuild step exists to call: app.
-retrieval.index.RetrievalIndex is built live from Data Dragon wherever it's
-used (app.llm.context), not from a persisted index this job would refresh.
-
-Runs as a FastAPI BackgroundTask, not blocking the HTTP response: a real
-top-N precompute pass (N pairs * ~real seconds/pair, per this project's own
-measured-throughput convention in run_eager_tier_expand_12h.py) can run
-long past any reasonable request timeout. The caller gets an immediate
-202-style acknowledgement; real stage/row-count logging goes to the
-server's own stdout (matching every other launcher script in app.data_
-pipeline), so a broken refresh is visible in server logs before champ
-select, not silently during it.
+Runs as a background task because a pass can take far longer than a request timeout.
+Progress goes to the server log.
 """
 import logging
 
@@ -32,20 +14,19 @@ router = APIRouter()
 logger = logging.getLogger("refresh")
 
 PATCH = "16.15.1"
-DEFAULT_LIMIT = 50  # ponytail: no per-request throughput benchmark (that alone takes real minutes) --
-# bounded, resumable batches instead of a time-budgeted overnight run. Call /refresh again to keep going;
-# idempotency (already established in run_precompute_batch) skips pairs a prior call already covered.
+# Bounded batches; call again to continue (already-written pairs are skipped).
+DEFAULT_LIMIT = 50
 
-_refresh_running = False  # single-process app, no worker pool -- a plain module flag is a real guard
+_refresh_running = False  # single-process app, so a module flag is enough
 
 
 def _run_refresh(limit: int):
     global _refresh_running
     try:
-        logger.info("refresh: ranking real candidate pairs")
+        logger.info("refresh: ranking candidate pairs")
         ranked = rank_real_candidate_pairs()
         targets = ranked[:limit]
-        logger.info("refresh: building real context for %d candidates", len(targets))
+        logger.info("refresh: building context for %d candidates", len(targets))
         pairs = [build_pair_with_context(r) for r in targets]
         logger.info("refresh: running precompute batch")
         result = run_precompute_batch(PATCH, engine=db.engine, pairs=pairs)
@@ -61,10 +42,7 @@ def _run_refresh(limit: int):
 
 @router.post("/refresh")
 def refresh(background_tasks: BackgroundTasks, limit: int = DEFAULT_LIMIT):
-    """Kicks off a real, bounded precompute pass over the top `limit` ranked
-    real candidate pairs (default 50) in the background. Returns
-    immediately -- follow server logs for real stage/row-count progress.
-    A refresh already in flight is reported, not double-started."""
+    """Start a precompute pass over the top `limit` pairs in the background; no-op if one is running."""
     global _refresh_running
     if _refresh_running:
         return {"status": "already_running"}
