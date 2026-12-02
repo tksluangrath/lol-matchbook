@@ -8,7 +8,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  animation: advice-in 0.25s ease-out;
+  animation: advice-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .advice-heading-row {

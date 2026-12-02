@@ -29,7 +29,13 @@ export function MessageList({ messages }: Props) {
                 aria-busy={message.streaming}
               >
                 {message.streaming ? (
-                  message.text
+                  message.text || (
+                    <span className="typing-dots" aria-label="Assistant is typing">
+                      <span></span>
+                      <span></span>
+                      <span></span>
+                    </span>
+                  )
                 ) : (
                   <ul className="assistant-bullets">
                     {splitIntoSentences(message.text).map((sentence, i) => (

@@ -24,7 +24,7 @@
   padding: 0.6rem 0.8rem;
   font-family: var(--font-mono);
   font-size: 0.92rem;
-  transition: box-shadow 0.15s ease;
+  transition: box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .input-box input:focus-visible {
@@ -56,6 +56,13 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    transform 0.1s ease;
+}
+
+.input-box button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .input-box button:disabled {
