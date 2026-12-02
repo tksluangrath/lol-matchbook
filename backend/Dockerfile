@@ -1,11 +1,7 @@
-# Dev/CI convenience image only -- NOT the product's real deployment path.
-# The shipped app is a Tauri + PyInstaller sidecar (docs/build-plan.md Phase 6,
-# docs/tech-stack.md). This image exists to give a reproducible local dev
-# backend+DB (`docker compose up`) and a clean environment to run the test
-# suite in CI. See docs/decisions/phase-docker-dev-ci-setup.md.
+# Dev/CI image only: a local backend+DB for `docker compose up` and a clean
+# place to run the tests in CI. The desktop app is a Tauri + PyInstaller sidecar.
 #
-# python:3.12, not 3.13: pgserver ships wheels only for 3.9-3.12
-# (app/db_migrate.py docstring, docs/decisions/phase0-pgserver-spike.md).
+# python:3.12, not 3.13: pgserver ships wheels only for 3.9-3.12.
 #
 # Installs ONLY the serving dependency set (requirements-serving.txt) -- the
 # fine-tuning stack (torch/transformers/peft/trl/bitsandbytes/accelerate/vllm)

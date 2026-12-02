@@ -1,9 +1,5 @@
-# No CI workflow existed in this repo before this file -- added minimal and
-# scoped to running the backend's serving-path test suite inside the dev/CI
-# Docker image built from backend/Dockerfile. See
-# docs/decisions/phase-docker-dev-ci-setup.md. Not a deploy pipeline: this
-# project ships as a Tauri + PyInstaller desktop app (docs/build-plan.md
-# Phase 6), unrelated to this Docker image.
+# Runs the backend's serving-path tests inside the dev/CI Docker image built
+# from backend/Dockerfile. Not a deploy pipeline.
 #
 # Excludes tests that import the fine-tuning stack (torch/transformers/
 # peft/trl/bitsandbytes/vllm) -- those deps are deliberately not in this
@@ -17,10 +13,8 @@
 #
 # Also excludes test_context_conditioned_qa.py: needs local fine-tuning
 # data artifacts (app/finetune/data/train.jsonl, heldout.jsonl) that are
-# gitignored and deliberately excluded from the Docker build context
-# (.dockerignore) -- confirmed real, pre-existing failures, not caused by
-# this image (docs/decisions/phase-docker-dev-ci-setup.md), that can never
-# pass here by design.
+# gitignored and excluded from the Docker build context (.dockerignore), so
+# it can never pass here.
 name: backend-tests
 
 on:

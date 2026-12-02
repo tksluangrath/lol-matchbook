@@ -1,7 +1,5 @@
-# Mirrors backend-tests.yml's scope: runs the frontend's real checks (lint,
-# unit tests, typecheck + build) on every push/PR that touches frontend/.
-# No deploy step -- this project ships as a Tauri + PyInstaller desktop app
-# (docs/build-plan.md Phase 6, not yet started), unrelated to this workflow.
+# Runs the frontend checks (lint, unit tests, typecheck + build) on every
+# push/PR that touches frontend/. No deploy step.
 name: frontend-tests
 
 on:
