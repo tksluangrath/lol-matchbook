@@ -5,7 +5,7 @@ Progress goes to the server log.
 """
 import logging
 
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Query
 
 import app.db as db
 from app.data_pipeline.precompute import build_pair_with_context, rank_real_candidate_pairs, run_precompute_batch
@@ -41,7 +41,7 @@ def _run_refresh(limit: int):
 
 
 @router.post("/refresh")
-def refresh(background_tasks: BackgroundTasks, limit: int = DEFAULT_LIMIT):
+def refresh(background_tasks: BackgroundTasks, limit: int = Query(DEFAULT_LIMIT, ge=1, le=200)):
     """Start a precompute pass over the top `limit` pairs in the background; no-op if one is running."""
     global _refresh_running
     if _refresh_running:

@@ -24,17 +24,48 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="lol-matchbook backend", lifespan=lifespan)
 
-# Local Vite dev server plus the deployed Render static site.
+# Local Vite dev server, the Tauri desktop webview, and the deployed Render static site.
+ALLOWED_ORIGINS = {
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "https://lol-matchup-copilot.onrender.com",
+}
+
+
+class RejectForeignOrigin:
+    """Refuse browser requests and WebSockets from other sites.
+
+    CORS only hides the response; it does not stop a page from sending a POST or
+    opening a WebSocket to the local backend. Requests without an Origin header
+    (curl, scripts) are allowed.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            origin = dict(scope["headers"]).get(b"origin", b"").decode()
+            if origin and origin not in ALLOWED_ORIGINS:
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                else:
+                    await send({"type": "http.response.start", "status": 403, "headers": []})
+                    await send({"type": "http.response.body", "body": b"origin not allowed"})
+                return
+        await self.app(scope, receive, send)
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "https://lol-matchup-copilot.onrender.com",
-    ],
+    allow_origins=sorted(ALLOWED_ORIGINS),
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RejectForeignOrigin)
 
 app.include_router(advice.router)
 app.include_router(ask.router)
