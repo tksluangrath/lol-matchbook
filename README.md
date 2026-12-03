@@ -80,7 +80,7 @@ cd backend && pytest tests
 cd ../frontend && npm test && npm run build
 ```
 
-GitHub Actions runs the backend tests that don't need the training stack.
+Some backend tests need the full training stack (`requirements.txt`) and local training data. GitHub Actions runs only the tests that don't; see the `--ignore` list in `.github/workflows/backend-tests.yml`.
 
 ## License
 
