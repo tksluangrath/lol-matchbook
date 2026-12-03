@@ -13,7 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.data_pipeline.aggregate import aggregate_matchup_stats, filter_valid_matches
+from app.data_pipeline.aggregate import aggregate_matchup_stats, context_sentence, filter_valid_matches
 from app.data_pipeline.riot_client import load_hf_csv_matches
 from app.finetune.qualitative_advice import (
     ability_whitelist_block,
@@ -82,12 +82,8 @@ def build_pair_with_context(stat_row: dict) -> dict:
     """Build a run_precompute_batch pair from a stats row. Makes 2 Data Dragon requests."""
     champ_a_detail = fetch_champion_detail(stat_row["champ_a"])
     champ_b_detail = fetch_champion_detail(stat_row["champ_b"])
-    game_word = "game" if stat_row["sample_size"] == 1 else "games"
-    win_rate_pct = round(stat_row["win_rate"] * 100)
-    context_block = (
-        f"Context: {stat_row['sample_size']} {game_word} observed this patch between "
-        f"{stat_row['champ_a']} and {stat_row['champ_b']} in the {stat_row['role']} lane. "
-        f"{stat_row['champ_a']} win rate: {win_rate_pct}%."
+    context_block = context_sentence(
+        stat_row["champ_a"], stat_row["champ_b"], stat_row["role"], stat_row["sample_size"], stat_row["win_rate"]
     )
     champ_a_kit = f"{stat_row['champ_a']} kit: {champion_text(champ_a_detail)}"
     champ_b_kit = f"{stat_row['champ_b']} kit: {champion_text(champ_b_detail)}"

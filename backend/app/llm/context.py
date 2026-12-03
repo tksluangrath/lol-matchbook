@@ -10,6 +10,7 @@ from typing import NamedTuple
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.data_pipeline.aggregate import context_sentence
 from app.finetune.qualitative_advice import ability_whitelist_block, fetch_champion_detail
 from app.models import Advice, MatchupStat
 from app.retrieval.index import champion_text
@@ -60,12 +61,10 @@ def _stats_block(db: Session, champ_a: str, champ_b: str, role: str, rank: str) 
     if stat is None:
         return NO_DATA_NOTE, NO_STAT_SENTINEL_PCT
 
-    game_word = "game" if stat.sample_size == 1 else "games"
-    win_rate_pct = round(stat.win_rate * 100)
     return (
-        f"Context: {stat.sample_size} {game_word} observed this patch between "
-        f"{champ_a} and {champ_b} in the {role} lane. {champ_a} win rate: {win_rate_pct}%."
-    ), float(win_rate_pct)
+        context_sentence(champ_a, champ_b, role, stat.sample_size, stat.win_rate),
+        float(round(stat.win_rate * 100)),
+    )
 
 
 def _lookup_precomputed_advice(db: Session, champ_a: str, champ_b: str, role: str, rank: str) -> dict[str, str] | None:

@@ -12,7 +12,8 @@ from app.models import Advice
 PATCH = "16.15.1"
 TOP_N = 109
 
-if __name__ == "__main__":
+
+def main(sampling_retry: bool = False, done_tag: str = "ABILITY_WHITELIST_RETRY_DONE") -> None:
     server, engine = migrate()
     try:
         session = sessionmaker(bind=engine)()
@@ -31,7 +32,7 @@ if __name__ == "__main__":
         print(json.dumps(targets, indent=2))
 
         t0 = time.time()
-        result = force_regenerate_pairs(PATCH, targets, engine=engine)
+        result = force_regenerate_pairs(PATCH, targets, engine=engine, sampling_retry=sampling_retry)
         t1 = time.time()
         print(json.dumps({
             "written": len(result["written_pairs"]),
@@ -39,8 +40,12 @@ if __name__ == "__main__":
                          "reason": s.get("reason"), "invented_phrases": s.get("invented_phrases")}
                         for s in result["skipped"]],
         }, indent=2, default=str))
-        print(f"ABILITY_WHITELIST_RETRY_DONE wall_clock_s={t1 - t0:.1f} "
+        print(f"{done_tag} wall_clock_s={t1 - t0:.1f} "
               f"written={len(result['written_pairs'])} skipped={len(result['skipped'])}")
     finally:
         engine.dispose()
         server.cleanup()
+
+
+if __name__ == "__main__":
+    main()

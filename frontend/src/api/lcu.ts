@@ -14,19 +14,15 @@ export type LcuChampSelectState = {
   rank: string
 } | null
 
-export interface LcuClient {
-  /** Subscribes to champ-select pushes; returns an unsubscribe function. */
-  onChampSelect(callback: (state: LcuChampSelectState) => void): () => void
-}
-
 export const DEFAULT_LCU_WS_URL = `${DEFAULT_ADVICE_BASE_URL.replace(/^http/, 'ws')}/lcu`
 
 type LcuServerMessage =
   | { type: 'idle' }
   | { type: 'champ_select'; champ_a: string; champ_b: string | null; role: string; rank: string }
 
-export const lcuClient: LcuClient = {
-  onChampSelect(callback) {
+export const lcuClient = {
+  /** Subscribes to champ-select pushes; returns an unsubscribe function. */
+  onChampSelect(callback: (state: LcuChampSelectState) => void): () => void {
     if (HOSTED_DEMO) {
       return () => {}
     }

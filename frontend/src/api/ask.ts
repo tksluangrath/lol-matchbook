@@ -11,11 +11,6 @@ export type AskRequest = {
   rank: string
 }
 
-export interface AskClient {
-  /** Yields response text incrementally, matching the real streamed shape. */
-  ask(req: AskRequest): AsyncGenerator<string, void, unknown>
-}
-
 // Same backend as /advice; http(s) becomes ws(s).
 import { DEFAULT_ADVICE_BASE_URL } from './advice'
 
@@ -30,8 +25,9 @@ type AskServerMessage =
 // The hosted demo backend is too small to run the model.
 const HOSTED_DEMO = Boolean(import.meta.env.VITE_HOSTED_DEMO)
 
-export const askClient: AskClient = {
-  async *ask(req: AskRequest) {
+export const askClient = {
+  /** Yields response text as it streams in. */
+  async *ask(req: AskRequest): AsyncGenerator<string, void, unknown> {
     if (HOSTED_DEMO) {
       throw new Error('/ask is not available in this hosted demo -- try /advice for a precomputed matchup instead.')
     }

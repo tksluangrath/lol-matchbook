@@ -41,7 +41,7 @@ ABSTENTION_PARAPHRASE_THRESHOLD = 0.6
 
 
 def load_jsonl(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def load_model_and_tokenizer(adapter_dir: Path = OUTPUT_DIR) -> tuple[PeftModel, "AutoTokenizer"]:

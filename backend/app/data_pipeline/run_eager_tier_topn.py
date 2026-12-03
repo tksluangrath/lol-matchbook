@@ -11,11 +11,12 @@ from app.db_migrate import migrate
 PATCH = "16.15.1"
 REFRESH_BUDGET_SECONDS = 28800  # 8 hours
 MEASURED_SECONDS_PER_PAIR = 263.87  # 5-pair timing sample
-N = REFRESH_BUDGET_SECONDS // MEASURED_SECONDS_PER_PAIR  # floor division
 
-if __name__ == "__main__":
-    n = int(N)
-    print(f"N={n} (budget={REFRESH_BUDGET_SECONDS}s / {MEASURED_SECONDS_PER_PAIR}s/pair)")
+
+def main(budget_s: int = REFRESH_BUDGET_SECONDS, s_per_pair: float = MEASURED_SECONDS_PER_PAIR,
+         done_tag: str = "EAGER_TIER_TOPN_DONE") -> None:
+    n = int(budget_s // s_per_pair)
+    print(f"N={n} (budget={budget_s}s / {s_per_pair}s/pair)")
 
     ranked = rank_real_candidate_pairs()
     top_n_stats = ranked[:n]
@@ -32,8 +33,12 @@ if __name__ == "__main__":
             "written": len(result["written_pairs"]), "skipped": len(result["skipped"]),
             "already_present": len(result["already_present"]),
         }, indent=2))
-        print(f"EAGER_TIER_TOPN_DONE wall_clock_s={t1 - t0:.1f} written={len(result['written_pairs'])} "
+        print(f"{done_tag} wall_clock_s={t1 - t0:.1f} written={len(result['written_pairs'])} "
               f"skipped={len(result['skipped'])} already_present={len(result['already_present'])}")
     finally:
         engine.dispose()
         server.cleanup()
+
+
+if __name__ == "__main__":
+    main()

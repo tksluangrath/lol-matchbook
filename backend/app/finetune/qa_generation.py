@@ -10,7 +10,7 @@ import math
 import random
 from pathlib import Path
 
-from app.data_pipeline.aggregate import aggregate_matchup_stats, filter_valid_matches
+from app.data_pipeline.aggregate import aggregate_matchup_stats, context_sentence, filter_valid_matches
 from app.data_pipeline.riot_client import load_hf_csv_matches
 
 HELDOUT_BUCKET_THRESHOLD = 15  # buckets [0, 15) of 100 -> held out, ~15% of pairs
@@ -116,15 +116,8 @@ def generate_qa_rows(rows: list[dict], seed: int = TEMPLATE_SEED) -> list[dict]:
 
 def build_context_conditioned_row(row: dict, qa_row: dict) -> dict:
     """Prepend the stats context block to qa_row's prompt (abstention rows too)."""
-    game_word = "game" if row["sample_size"] == 1 else "games"
-    win_rate_pct = round(row["win_rate"] * 100)
-    context = (
-        f"Context: {row['sample_size']} {game_word} observed this patch between "
-        f"{row['champ_a']} and {row['champ_b']} in the {row['role']} lane. "
-        f"{row['champ_a']} win rate: {win_rate_pct}%.\n"
-        f"Question: {qa_row['prompt']}"
-    )
-    return {**qa_row, "prompt": context}
+    context = context_sentence(row["champ_a"], row["champ_b"], row["role"], row["sample_size"], row["win_rate"])
+    return {**qa_row, "prompt": f"{context}\nQuestion: {qa_row['prompt']}"}
 
 
 def build_and_write_all_context(csv_path: str, out_dir: Path) -> dict:

@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from app.finetune.eval import generate, load_model_and_tokenizer
+from app.finetune.eval import generate, load_jsonl, load_model_and_tokenizer
 from app.finetune.qualitative_advice import fact_grounding_check, WIN_RATE_PCT_RE
 
 DATA_PATH = Path(__file__).parent / "data" / "qualitative_advice_heldout.jsonl"
@@ -45,13 +45,13 @@ def score_row(row: dict, model_output: str) -> dict:
     }
 
 
-if __name__ == "__main__":
-    rows = [json.loads(l) for l in DATA_PATH.read_text(encoding="utf-8").splitlines() if l.strip()]
-    model, tokenizer = load_model_and_tokenizer(ADAPTER_DIR)
+def run_eval(adapter_dir: Path, results_path: Path, max_new_tokens: int, done_tag: str) -> None:
+    rows = load_jsonl(DATA_PATH)
+    model, tokenizer = load_model_and_tokenizer(adapter_dir)
 
     scored = []
     for row in rows:
-        output = generate(model, tokenizer, row["context"], MAX_NEW_TOKENS, **GEN_KWARGS)
+        output = generate(model, tokenizer, row["context"], max_new_tokens, **GEN_KWARGS)
         scored.append(score_row(row, output))
         print(f"{row['champ_a']}/{row['champ_b']}: passed={scored[-1]['passed']}")
 
@@ -60,5 +60,9 @@ if __name__ == "__main__":
         "qualitative_heldout_eval": {"total": len(scored), "passed": passed},
         "qualitative_heldout_rows": scored,
     }
-    RESULTS_PATH.write_text(json.dumps(result, indent=2))
-    print(f"QUALITATIVE_DEDICATED_EVAL_DONE passed={passed}/{len(scored)}")
+    results_path.write_text(json.dumps(result, indent=2))
+    print(f"{done_tag} passed={passed}/{len(scored)}")
+
+
+if __name__ == "__main__":
+    run_eval(ADAPTER_DIR, RESULTS_PATH, MAX_NEW_TOKENS, "QUALITATIVE_DEDICATED_EVAL_DONE")

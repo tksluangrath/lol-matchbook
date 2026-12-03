@@ -1,3 +1,5 @@
+import type { AdviceResult } from './api/advice'
+
 /**
  * Dark palette. Each /advice state has its own color.
  * grey-strong (3.2:1) is only for borders, grey-text (6.4:1) passes AA for text.
@@ -14,12 +16,7 @@ export const colors = {
   text: '#E7ECF2',
 } as const
 
-export type AdviceStateKind =
-  | 'hit'
-  | 'wider_rank_fallback'
-  | 'abstention'
-  | 'archetype_fallback'
-  | 'not_precomputed'
+export type AdviceStateKind = AdviceResult['kind']
 
 /**
  * Color per advice state. The three low-confidence states share grey.

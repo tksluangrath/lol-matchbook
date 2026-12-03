@@ -1,4 +1,5 @@
 /** Parses slash commands from the chat input. Plain text goes to /ask (App.tsx decides that). */
+import type { ReportCategory } from './api/report'
 
 // Role values match the backend. "utility" is accepted as an alias for "support".
 export const REAL_ROLES = ['top', 'jungle', 'middle', 'bottom', 'support'] as const
@@ -16,7 +17,6 @@ const ROLE_ALIASES: Record<string, Role> = { utility: 'support' }
 // Must match Report.category in backend/app/models.py.
 export const REPORT_CATEGORIES = ['bug', 'matchup'] as const
 type ReportSubcommand = (typeof REPORT_CATEGORIES)[number]
-export type ReportCategory = 'bug' | 'matchup_mistake'
 const REPORT_CATEGORY_MAP: Record<ReportSubcommand, ReportCategory> = {
   bug: 'bug',
   matchup: 'matchup_mistake',

@@ -11,20 +11,18 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.finetune.qualitative_advice import DDRAGON_DETAIL_URL, PATCH
 from app.models import Advice, BackfillQueue
 
 router = APIRouter()
 
 REQUIRED_PHASES = ("early", "mid", "late")
 
-DDRAGON_CHAMPION_URL = "https://ddragon.leagueoflegends.com/cdn/{patch}/data/en_US/champion/{champ}.json"
-FALLBACK_PATCH = "16.15.1"  # patch used by the finetune data
-
 
 @functools.lru_cache(maxsize=256)
-def _champion_archetype_blurb(champ_key: str, patch: str = FALLBACK_PATCH) -> str:
+def _champion_archetype_blurb(champ_key: str, patch: str = PATCH) -> str:
     """Data Dragon lore blurb. A cold-cache network fetch can exceed the 200ms target."""
-    resp = requests.get(DDRAGON_CHAMPION_URL.format(patch=patch, champ=champ_key), timeout=15)
+    resp = requests.get(DDRAGON_DETAIL_URL.format(patch=patch, champ=champ_key), timeout=15)
     resp.raise_for_status()
     return resp.json()["data"][champ_key]["blurb"]
 

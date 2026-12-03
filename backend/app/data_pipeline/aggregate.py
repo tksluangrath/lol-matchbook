@@ -67,3 +67,12 @@ def aggregate_matchup_stats(matches: list[dict]) -> list[dict]:
     ]
     rows.sort(key=lambda r: (r["champ_a"], r["champ_b"], r["role"]))
     return rows
+
+
+def context_sentence(champ_a: str, champ_b: str, role: str, sample_size: int, win_rate: float) -> str:
+    """The "Context: N games observed..." stats sentence used in training, precompute and /ask prompts."""
+    game_word = "game" if sample_size == 1 else "games"
+    return (
+        f"Context: {sample_size} {game_word} observed this patch between "
+        f"{champ_a} and {champ_b} in the {role} lane. {champ_a} win rate: {round(win_rate * 100)}%."
+    )

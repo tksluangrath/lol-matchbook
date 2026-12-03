@@ -7,7 +7,7 @@ import json
 import random
 from pathlib import Path
 
-from app.finetune.eval import generate
+from app.finetune.eval import generate, load_jsonl
 from app.finetune.qualitative_advice import (
     build_generation_prompt,
     fact_grounding_check,
@@ -26,10 +26,6 @@ STATS_PATH = Path(__file__).parent / "artifacts" / "qualitative_advice_expansion
 N_NEW_PAIRS = 40
 SEED = 43  # differs from the original 40's seed (42)
 MAX_NEW_TOKENS = 400
-
-
-def load_jsonl(path: Path) -> list[dict]:
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
 def pick_new_pairs(train_context_rows: list[dict], used_keys: set[tuple[str, str]],
