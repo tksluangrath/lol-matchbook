@@ -1,15 +1,4 @@
-"""
-Local sentence-transformers embeddings over champion/ability text, per
-docs/tech-stack.md #7 ("a small local sentence-transformers model ... zero
-cost, no API key, no network dependency at inference time") and
-docs/build-plan.md Phase 1 ("Build the retrieval index: local
-sentence-transformers embeddings over patch notes + champion text").
-
-Source text comes from app.data_pipeline.data_dragon (AGENT-9): kit/ability
-*text* (blurb, passive, spell descriptions), never Data Dragon's numeric
-balance fields -- those are treated as unreliable per docs/adr-001-
-architecture.md and sourced from app.data_pipeline.aggregate instead.
-"""
+"""Local sentence-transformers embeddings over Data Dragon champion kit text (no numeric stats)."""
 from __future__ import annotations
 
 import html
@@ -19,18 +8,10 @@ from dataclasses import dataclass
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
-# all-MiniLM-L6-v2: small (~90MB), local, well under the resource gate --
-# see docs/tech-stack.md #7's rationale for a small local embedding model.
+# Small (~90MB) local model.
 DEFAULT_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
-# Data Dragon embeds its own markup vocabulary in ability text --
-# <font color='...'>, <status>, <scaleAP>, <keywordMajor>, <br>, etc. (real
-# inventory found fetching Kayn/Warwick/Ahri/Yasuo/Vel'Koz detail JSON --
-# see docs/decisions/phase3-markup-stripping-fix.md). None of it is
-# meaningful to an embedding model, so strip any tag generically rather
-# than special-casing the one pattern (<font>) a bug report happened to
-# name -- root-cause fix in the shared function every caller routes
-# through.
+# Data Dragon ability text has its own tags (<font>, <status>, <scaleAP>, <br>, ...); strip them all.
 _TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -39,12 +20,7 @@ def _strip_markup(text: str) -> str:
 
 
 def champion_text(champ_data: dict) -> str:
-    """Flatten one Data Dragon champion entry (as returned by
-    app.data_pipeline.data_dragon.fetch_champion_data) into a single string
-    for embedding: name, blurb, passive, and each spell's name+description.
-    Kit/ability text only -- no numeric balance fields. Data Dragon's
-    embedded HTML-like markup (<font>, <status>, <br>, ...) and HTML
-    entities are stripped."""
+    """Name, blurb, passive and spells of one Data Dragon champion as plain text, markup stripped."""
     parts = [champ_data["name"], champ_data.get("blurb", "")]
     passive = champ_data.get("passive")
     if passive:
@@ -62,12 +38,7 @@ class IndexEntry:
 
 
 class RetrievalIndex:
-    """In-memory embedding index over champion kit text. Rebuilt on each
-    patch refresh (docs/system-design.md: the retrieval index is refreshed
-    alongside the stats) -- no persistence/vector-store wiring here by
-    design; that's a separate later task, this component is the embedding
-    layer only.
-    """
+    """In-memory embedding index over champion kit text."""
 
     def __init__(self, model_name: str = DEFAULT_MODEL_NAME):
         self._model = SentenceTransformer(model_name)
@@ -85,9 +56,7 @@ class RetrievalIndex:
         ]
 
     def query(self, text: str, k: int = 1) -> list[tuple[str, float]]:
-        """Return the top-k (champion_name, cosine_similarity) matches for
-        `text`, nearest first. Embeddings are normalized in build(), so a
-        dot product is cosine similarity."""
+        """Top-k (champion, cosine similarity), nearest first. Embeddings are normalized, so dot = cosine."""
         if not self._entries:
             raise RuntimeError("Index is empty -- call build() first")
         q = np.asarray(self._model.encode([text], normalize_embeddings=True)[0])

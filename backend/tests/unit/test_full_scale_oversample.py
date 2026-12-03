@@ -1,14 +1,6 @@
-"""
-Tests for app.finetune.train.oversample_to_balance, written before the
-implementation per the TEST_LOOP contract. Expected counts are hand-computed
-from a fresh read of the real train.jsonl in this test (not copied from any
-prior doc or from oversample_to_balance's own output):
-  total=2213, abstention=1394, non_abstention=819
-  full_repeats = 1394 // 819 = 1
-  remainder    = 1394 % 819  = 575
-  -> every one of the 819 non-abstention rows appears once (1 full copy),
-     plus 575 of them (a seeded sample) appear a second time,
-     for exactly 1394 non-abstention rows total (matching abstention count).
+"""oversample_to_balance on the real train.jsonl.
+
+1394 abstention vs 819 non-abstention: every non-abstention row once, plus 575 sampled repeats.
 """
 import json
 from collections import Counter
@@ -49,7 +41,7 @@ def test_every_non_abstention_row_appears_at_least_once():
     ids_in_result = Counter(json.dumps(r, sort_keys=True) for r in result_non_abstention)
     for row in non_abstention:
         key = json.dumps(row, sort_keys=True)
-        assert ids_in_result[key] >= 1, "a real non-abstention row is missing from the oversampled output"
+        assert ids_in_result[key] >= 1, "a non-abstention row is missing from the oversampled output"
 
 
 def test_duplicate_count_pattern_matches_formula():

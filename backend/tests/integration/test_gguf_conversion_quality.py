@@ -1,26 +1,6 @@
-"""
-Phase 4: real quality gate for the GGUF-quantized (Q4_K_M) build of the
-merged qualitative-advice adapter, run via llama-cpp-python on CPU. Reuses
-the same real Aatrox/Kayle sanity prompt and the same section-split/
-grounding checks the transformers-based pipeline already uses --
-app.data_pipeline.precompute.split_into_sections and
-app.finetune.qualitative_advice.fact_grounding_check, not reimplemented.
+"""Quality gate for the Q4_K_M GGUF build: section split and grounding on the Aatrox/Kayle prompt.
 
-Real generation, no mocked/fixture output -- module-scoped fixture loads
-the real GGUF file and runs one real greedy (temperature=0.0) generation,
-shared by both assertions below so the model is only loaded/run once.
-
-Known real finding at the time this test was written (see
-docs/decisions/phase4-gguf-conversion.md): across 3 real attempts (greedy
-+ the same 2-attempt sampled retry precompute.py's own
-_generate_and_check_pair_with_sampling_retry uses), the quantized model
-consistently labels sections "Early Game:"/"Mid Game:"/"Late Game:"
-instead of the trained "Early:"/"Mid:"/"Late:" (or the already-broadened
-"Mid-game:"/"Late game:" variants precompute.py's regexes already accept)
--- so test_gguf_output_has_all_three_sections is expected to currently
-FAIL. This is intentional: it is a real, currently-red regression gate,
-not a rubber-stamped pass. Left failing rather than weakened, per this
-phase's task contract ("do not lower the bar").
+Known red: the quantized model writes "Early Game:" style labels, so the section test currently fails.
 """
 import json
 from pathlib import Path
@@ -40,7 +20,7 @@ HELDOUT_PATH = Path(__file__).resolve().parents[2] / "app" / "finetune" / "data"
 
 def _require_gguf():
     if not GGUF_PATH.exists():
-        pytest.skip(f"No GGUF model at {GGUF_PATH} -- run the phase4 conversion first.")
+        pytest.skip(f"No GGUF model at {GGUF_PATH} -- run the GGUF conversion first.")
     pytest.importorskip("llama_cpp")
 
 
@@ -54,10 +34,7 @@ def _aatrox_kayle_row() -> dict:
 
 @pytest.fixture(scope="module")
 def gguf_aatrox_kayle_output() -> tuple[str, str]:
-    """Real greedy (temperature=0.0) generation from the real quantized
-    GGUF model, on CPU (n_gpu_layers=0). Returns (generated_text,
-    generation_prompt) so both tests can grounding-check against the real
-    prompt without a second model load."""
+    """One greedy CPU generation, shared by both tests. Returns (text, prompt)."""
     _require_gguf()
     from llama_cpp import Llama
 
@@ -77,8 +54,8 @@ def test_gguf_output_has_all_three_sections(gguf_aatrox_kayle_output):
     text, _ = gguf_aatrox_kayle_output
     sections = split_into_sections(text)
     assert sections is not None, (
-        "real GGUF output could not be split into early/mid/late sections -- "
-        f"real generated text was:\n{text}"
+        "GGUF output could not be split into early/mid/late sections -- "
+        f"generated text was:\n{text}"
     )
     assert set(sections) == {"early", "mid", "late"}
     assert all(sections[phase].strip() for phase in ("early", "mid", "late"))

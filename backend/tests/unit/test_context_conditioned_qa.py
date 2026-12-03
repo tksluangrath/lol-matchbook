@@ -1,10 +1,4 @@
-"""
-Unit tests for app.finetune.qa_generation.build_context_conditioned_row and
-the context-conditioned regeneration this task adds.
-
-Expected values are hand-derived from the format spec in the task
-instructions, not copied from the implementation's own output.
-"""
+"""build_context_conditioned_row and the context-conditioned data regeneration."""
 import json
 from pathlib import Path
 

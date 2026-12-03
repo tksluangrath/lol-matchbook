@@ -1,33 +1,18 @@
-"""
-Re-run of docs/decisions/phase0-precompute-benchmark.md on CUDA (target: 4090).
+"""One-off precompute throughput benchmark for a CUDA box (vLLM), same 8 prompts as the MPS run.
 
-Same model, same 8 prompts, same formula as the Apple Silicon MPS run -- the only
-thing that changes is the runtime (vLLM instead of unbatched transformers), because
-vLLM's continuous batching is the thing that never showed a win on MPS and is
-specifically expected to on a 4090. See that doc for why.
-
-Usage (on the 4090 box, real benchmark):
-    pip install vllm  # already in backend/requirements.txt
     python backend/tests/spikes/precompute_benchmark_4090.py
-
-Usage (local smoke test only -- checks the harness runs end to end, does NOT
-produce a usable throughput number, vLLM has no MPS backend so this can't measure
-the thing the 4090 run measures):
+    # harness smoke test only, no usable numbers:
     python backend/tests/spikes/precompute_benchmark_4090.py --engine transformers --max-new-tokens 32
-
-Append the real 4090 numbers to docs/decisions/phase0-precompute-benchmark.md as
-a new "## 4090 run" section -- do not overwrite the MPS numbers, they're the
-floor reference the 4090 result gets compared against.
 """
 
 import argparse
 import time
 
-MODEL = "Qwen/Qwen3-4B-Instruct-2507"  # per phase0-model-bakeoff.md
+MODEL = "Qwen/Qwen3-4B-Instruct-2507"
 RANK_BRACKETS = 4
 PHASES = 3
-SAME_LANE_PAIRS = 6500  # per phase1-role-threshold-sensitivity.md
-ALL_PAIRS = 14878  # per phase0-role-scoping.md, C(173,2)
+SAME_LANE_PAIRS = 6500
+ALL_PAIRS = 14878  # C(173, 2)
 
 SYSTEM_PROMPT = (
     "You are a League of Legends coach giving concise, phase-specific matchup "
@@ -70,10 +55,7 @@ def run_vllm(prompts, max_new_tokens):
 
 
 def run_transformers(prompts, max_new_tokens):
-    # ponytail: unbatched single-stream, CPU-friendly -- only proves the harness
-    # (prompt building, token counting, formula) is correct. Not a throughput
-    # measurement; see phase0-precompute-benchmark.md for the real MPS numbers
-    # and why they don't extrapolate to CUDA either.
+    # Unbatched; only proves the harness runs, not a throughput measurement.
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 

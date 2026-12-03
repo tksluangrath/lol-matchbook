@@ -1,29 +1,8 @@
-"""
-Generates fine-tuning Q&A data from real matchup-stat rows produced by
-app.data_pipeline.aggregate.aggregate_matchup_stats (which itself never
-touches Postgres -- see docs/build-plan.md Phase 1 notes). This module reuses
-that pipeline via import; it does not reimplement match loading/aggregation.
+"""Builds win-rate Q&A fine-tuning data from aggregate_matchup_stats rows.
 
-Field-name note: aggregate.py's output dict uses the key "rank"; the DB model
-app.models.MatchupStat calls the equivalent column "rank_bracket". Nothing
-here writes to the DB -- output rows below use "rank" (matching the pipeline
-dict this module actually reads), not "rank_bracket".
-
-Held-out split: deterministic per (champ_a, champ_b) pair (independent of
-role) using hashlib.sha256(f"{champ_a}|{champ_b}".encode()).hexdigest() as an
-integer mod 100. Buckets < HELDOUT_BUCKET_THRESHOLD (15) -> held out (~15% of
-pairs). Python's hash() is intentionally not used -- it's randomized per
-process (PYTHONHASHSEED) and would make the split non-reproducible.
-
-Template selection is deterministic: a single random.Random(TEMPLATE_SEED)
-instance is created once and consumed in row order (rows arrive pre-sorted by
-aggregate_matchup_stats), so re-running produces byte-identical output.
-
-Abstention: rows at or below the sample_size value at ABSTENTION_PERCENTILE
-of the real observed distribution (computed once from ALL aggregated rows,
-train+heldout together, since it's a property of the dataset not the split)
-get is_abstention=true and the single fixed HEDGE_PHRASE as their response --
-never a per-row paraphrase.
+Held-out split is by sha256 of the pair (not hash(), which is randomized per process).
+Templates come from one seeded RNG in row order, so output is byte-identical across runs.
+Rows at or below the 25th-percentile sample size become abstentions with HEDGE_PHRASE.
 """
 import hashlib
 import json
@@ -31,29 +10,27 @@ import math
 import random
 from pathlib import Path
 
-from app.data_pipeline.aggregate import aggregate_matchup_stats, filter_valid_matches
+from app.data_pipeline.aggregate import aggregate_matchup_stats, context_sentence, filter_valid_matches
 from app.data_pipeline.riot_client import load_hf_csv_matches
 
 HELDOUT_BUCKET_THRESHOLD = 15  # buckets [0, 15) of 100 -> held out, ~15% of pairs
 
 TEMPLATE_SEED = 20260806  # fixed seed -> reproducible template selection
 
-# Exactly 3 question-phrasing templates.
 QUESTION_TEMPLATES = [
     "How does {champ_a} fare against {champ_b} in the {role} lane?",
     "What's the win rate for {champ_a} into {champ_b} ({role})?",
     "Give me a read on the {champ_a} vs {champ_b} {role} matchup.",
 ]
 
-# Exactly 2 answer-phrasing templates (used for non-abstention rows only).
-ANSWER_TEMPLATES = [
+ANSWER_TEMPLATES = [  # non-abstention rows only
     "{champ_a} wins {win_rate_pct}% of games against {champ_b} in {role} across {sample_size} tracked games this patch.",
     "Based on {sample_size} recorded {role} games, {champ_a} has a {win_rate_pct}% win rate versus {champ_b}.",
 ]
 
 HEDGE_PHRASE = "There isn't enough match data on this pairing for a confident read."
 
-ABSTENTION_PERCENTILE = 25  # stated cutoff on the real sample_size distribution
+ABSTENTION_PERCENTILE = 25  # sample_size percentile cutoff
 
 GENERAL_INSTRUCTION_PROMPTS = [
     # 5 general-knowledge questions
@@ -79,8 +56,7 @@ assert len(GENERAL_INSTRUCTION_PROMPTS) == 15
 
 
 def pair_bucket(champ_a: str, champ_b: str) -> int:
-    """Deterministic bucket in [0, 100) for a champion pair, independent of
-    process/run (unlike Python's randomized hash())."""
+    """Stable bucket in [0, 100) for a champion pair."""
     digest = hashlib.sha256(f"{champ_a}|{champ_b}".encode()).hexdigest()
     return int(digest, 16) % 100
 
@@ -90,9 +66,7 @@ def is_heldout_pair(champ_a: str, champ_b: str) -> bool:
 
 
 def split_rows(rows: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Partition rows into (train_rows, heldout_rows) by (champ_a, champ_b)
-    pair. A pair's assignment applies to every row for that pair regardless
-    of role."""
+    """(train, heldout) split by champion pair, regardless of role."""
     train, heldout = [], []
     for row in rows:
         (heldout if is_heldout_pair(row["champ_a"], row["champ_b"]) else train).append(row)
@@ -100,8 +74,7 @@ def split_rows(rows: list[dict]) -> tuple[list[dict], list[dict]]:
 
 
 def abstention_threshold(rows: list[dict], percentile: int = ABSTENTION_PERCENTILE) -> int:
-    """Nearest-rank percentile of sample_size over `rows`. E.g. percentile=25
-    on n values returns the value at rank ceil(25/100 * n) (1-indexed)."""
+    """Nearest-rank percentile of sample_size over `rows`."""
     sizes = sorted(r["sample_size"] for r in rows)
     idx = max(0, math.ceil(percentile / 100 * len(sizes)) - 1)
     return sizes[idx]
@@ -136,32 +109,19 @@ def _format_qa(row: dict, rng: random.Random) -> dict:
 
 
 def generate_qa_rows(rows: list[dict], seed: int = TEMPLATE_SEED) -> list[dict]:
-    """rows must already carry an "is_abstention" bool. Consumes a single
-    seeded RNG in row order -> deterministic across runs given the same
-    row order (aggregate_matchup_stats output is sorted, so this is stable)."""
+    """rows need an "is_abstention" bool. One seeded RNG in row order keeps output deterministic."""
     rng = random.Random(seed)
     return [_format_qa(row, rng) for row in rows]
 
 
 def build_context_conditioned_row(row: dict, qa_row: dict) -> dict:
-    """Prepends a context block (real sample_size + win_rate, unconditionally,
-    even for abstention rows) to qa_row's prompt. response is untouched."""
-    game_word = "game" if row["sample_size"] == 1 else "games"
-    win_rate_pct = round(row["win_rate"] * 100)
-    context = (
-        f"Context: {row['sample_size']} {game_word} observed this patch between "
-        f"{row['champ_a']} and {row['champ_b']} in the {row['role']} lane. "
-        f"{row['champ_a']} win rate: {win_rate_pct}%.\n"
-        f"Question: {qa_row['prompt']}"
-    )
-    return {**qa_row, "prompt": context}
+    """Prepend the stats context block to qa_row's prompt (abstention rows too)."""
+    context = context_sentence(row["champ_a"], row["champ_b"], row["role"], row["sample_size"], row["win_rate"])
+    return {**qa_row, "prompt": f"{context}\nQuestion: {qa_row['prompt']}"}
 
 
 def build_and_write_all_context(csv_path: str, out_dir: Path) -> dict:
-    """Same real pipeline/split/order as build_and_write_all, so
-    generate_qa_rows draws the same RNG sequence and produces byte-identical
-    prompt/response text before context is prepended -- only the prompt
-    gains a context block, response and the held-out pair set are unchanged."""
+    """Like build_and_write_all, but prompts get a context block. Same order, so same RNG draws."""
     matches = load_hf_csv_matches(csv_path)
     valid = filter_valid_matches(matches)
     rows = aggregate_matchup_stats(valid)
@@ -199,8 +159,7 @@ def _write_jsonl(path: Path, rows: list[dict]) -> None:
 
 
 def build_and_write_all(csv_path: str, out_dir: Path) -> dict:
-    """Runs the real pipeline end to end and writes the four output files.
-    Returns a summary dict of what was found/produced (for reporting)."""
+    """Run the pipeline end to end, write the four output files, and return a summary."""
     matches = load_hf_csv_matches(csv_path)
     valid = filter_valid_matches(matches)
     rows = aggregate_matchup_stats(valid)

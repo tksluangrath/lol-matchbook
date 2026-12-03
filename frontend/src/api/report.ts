@@ -1,7 +1,4 @@
-/**
- * Real client for POST /report (backend/app/routers/report.py) -- the
- * /report slash command's bug/matchup-mistake submission.
- */
+/** Client for POST /report (the /report command). */
 import { DEFAULT_ADVICE_BASE_URL } from './advice'
 
 export type ReportCategory = 'bug' | 'matchup_mistake'

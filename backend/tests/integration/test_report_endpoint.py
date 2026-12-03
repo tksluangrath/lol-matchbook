@@ -1,10 +1,4 @@
-"""
-Real integration test for POST /report: real uvicorn server, real httpx
-round trip, real persistent-DB-shaped engine (a fresh tempdir pgdata here,
-not the shared dev DB -- report rows are trivial writes with no
-idempotency/precompute concerns worth isolating against). Same
-dependency_overrides pattern as test_lazy_tier_fallback.py.
-"""
+"""POST /report over real HTTP against a temp pgserver DB."""
 import tempfile
 import threading
 import time
@@ -46,7 +40,7 @@ def app_server():
     deadline = time.time() + 10
     while not uv_server.started and time.time() < deadline:
         time.sleep(0.05)
-    assert uv_server.started, "real uvicorn server did not start in time"
+    assert uv_server.started, "uvicorn server did not start in time"
 
     try:
         yield {"base_url": f"http://127.0.0.1:{PORT}", "engine": engine, "TestSession": TestSession}

@@ -1,14 +1,4 @@
-"""
-Unit tests for app.finetune.train.stratified_sample.
-
-Expected counts are hand-derived from the real train.jsonl file via:
-    $ grep -c '"is_abstention": true' app/finetune/data/train.jsonl   -> 1394
-    $ grep -c '"is_abstention": false' app/finetune/data/train.jsonl  -> 819
-    $ wc -l app/finetune/data/train.jsonl                             -> 2213
-run independently at the terminal this session, not trusted from any prior
-doc without re-verifying against the current file, and not copied from
-stratified_sample's own output.
-"""
+"""stratified_sample on the real train.jsonl (2213 rows: 1394 abstention, 819 not)."""
 import json
 
 from app.finetune.train import DATA_PATH, stratified_sample
@@ -52,9 +42,7 @@ def test_same_seed_produces_identical_result():
 
 
 def test_no_duplication_used_when_stratum_has_ample_rows():
-    # 819 real non-abstention rows exist, well over the 250 requested --
-    # confirms the function draws without replacement rather than padding
-    # with duplicates.
+    # 819 available, 250 requested: no duplicates.
     result = stratified_sample(ROWS, n_abstention=250, n_non_abstention=250, seed=42)
     non_abstention_rows = [r for r in result if not r["is_abstention"]]
     assert len(non_abstention_rows) == len(

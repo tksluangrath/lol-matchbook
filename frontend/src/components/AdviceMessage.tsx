@@ -11,10 +11,7 @@ type Props = {
 const PHASE_LABELS = { early: 'Early', mid: 'Mid', late: 'Late' } as const
 
 /**
- * Splits real generated phase prose into sentence-level bullets. Splits
- * only after sentence-ending punctuation (. ! ?) followed by whitespace --
- * semicolon-joined clauses ("Avoid X; do Y.") stay together as one bullet,
- * not split on every clause. Render-only: does not touch stored text.
+ * Splits text into sentences for bullets. Splits on . ! ? only, not semicolons.
  */
 export function splitIntoSentences(text: string): string[] {
   return text
@@ -24,10 +21,7 @@ export function splitIntoSentences(text: string): string[] {
 }
 
 /**
- * Renders literal "**bold**" markdown that sometimes leaks into generated
- * text (the model isn't instructed to avoid it) as real emphasis instead of
- * showing raw asterisks. Only handles bold -- the only markdown syntax
- * observed in real generated text so far.
+ * Renders **bold** from model output instead of showing raw asterisks.
  */
 export function renderInlineMarkdown(sentence: string): React.ReactNode {
   const parts = sentence.split(/\*\*(.+?)\*\*/g)

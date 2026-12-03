@@ -1,11 +1,9 @@
-# PyInstaller spec for the packaged desktop app's backend sidecar (Phase 6,
-# docs/build-plan.md). Bundles app.main's real uvicorn.run() entry point
-# (backend/app/main.py's __main__ guard) into a single executable.
+# PyInstaller spec for the desktop app's backend sidecar. Run it from backend/:
+#   cd backend && pyinstaller lol-matchbook-backend.spec
+# Bundles app/main.py's uvicorn.run() entry point into one executable.
 #
-# pgserver ships its actual Postgres binaries as package data
-# (pginstall/bin, lib, share) -- PyInstaller's import analysis only follows
-# Python imports, so these must be listed explicitly or the bundled app
-# fails at runtime with a missing-binary error, not an import error.
+# pgserver's Postgres binaries are package data, not imports, so they are
+# listed explicitly or the bundled app can't start Postgres.
 import pgserver
 import os
 

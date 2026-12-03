@@ -1,18 +1,4 @@
-"""
-Test-first isolation for the sampling-retry fallback used by
-force_regenerate_pairs(sampling_retry=True) -- proves the retry stops on
-the first passing attempt (greedy or sampled) and falls through to the
-existing skip shape, untouched, if all three attempts fail. No real model
-call -- generate() is monkeypatched to a fake that fails/passes on demand,
-same pattern as test_forced_regeneration_scope.py.
-
-Context: greedy decoding is deterministic (eval.generate's default
-do_sample=False), so a single failing attempt never recovers on its own
-(docs/decisions/phase3-ability-whitelist-retry.md). This tests the bounded
-(2 extra) sampled-retry fallback for the 7 pairs that survived the
-whitelist fix.
-"""
-from app.data_pipeline import precompute
+"""Sampling retry stops at the first passing attempt and returns the last failure if all fail."""
 from app.data_pipeline.precompute import (
     MAX_SAMPLING_RETRIES,
     SAMPLING_GEN_KWARGS,
@@ -38,8 +24,7 @@ def test_stops_at_first_passing_sampled_attempt_and_uses_its_result(monkeypatch)
 
     def fake_generate(model, tokenizer, prompt, max_new_tokens, **gen_kwargs):
         calls.append(gen_kwargs)
-        # greedy attempt (call 1) and first sampled retry (call 2) fail;
-        # second sampled retry (call 3) passes.
+        # Greedy and first sampled attempt fail; the second sampled one passes.
         return FAIL_OUTPUT if len(calls) < 3 else PASS_OUTPUT
 
     monkeypatch.setattr("app.finetune.eval.generate", fake_generate)

@@ -1,11 +1,4 @@
-"""
-Launcher for the real ability-whitelist retry: forces real regeneration
-(via force_regenerate_pairs, unmodified) for every one of the top-109
-ranked candidate pairs that currently has no Advice row in the live DB --
-re-derived for real against the live DB right before this run (not
-assumed from the prior 27-skip doc), per docs/decisions/phase3-ability-
-whitelist-retry.md.
-"""
+"""Regenerate every top-109 candidate pair that has no Advice row yet."""
 import json
 import time
 
@@ -19,7 +12,8 @@ from app.models import Advice
 PATCH = "16.15.1"
 TOP_N = 109
 
-if __name__ == "__main__":
+
+def main(sampling_retry: bool = False, done_tag: str = "ABILITY_WHITELIST_RETRY_DONE") -> None:
     server, engine = migrate()
     try:
         session = sessionmaker(bind=engine)()
@@ -34,11 +28,11 @@ if __name__ == "__main__":
             (row["champ_a"], row["champ_b"], row["role"]) for row in ranked
             if (row["champ_a"], row["champ_b"], row["role"]) not in written_keys
         ]
-        print(f"real current skip pool: {len(targets)} pairs")
+        print(f"current skip pool: {len(targets)} pairs")
         print(json.dumps(targets, indent=2))
 
         t0 = time.time()
-        result = force_regenerate_pairs(PATCH, targets, engine=engine)
+        result = force_regenerate_pairs(PATCH, targets, engine=engine, sampling_retry=sampling_retry)
         t1 = time.time()
         print(json.dumps({
             "written": len(result["written_pairs"]),
@@ -46,8 +40,12 @@ if __name__ == "__main__":
                          "reason": s.get("reason"), "invented_phrases": s.get("invented_phrases")}
                         for s in result["skipped"]],
         }, indent=2, default=str))
-        print(f"ABILITY_WHITELIST_RETRY_DONE wall_clock_s={t1 - t0:.1f} "
+        print(f"{done_tag} wall_clock_s={t1 - t0:.1f} "
               f"written={len(result['written_pairs'])} skipped={len(result['skipped'])}")
     finally:
         engine.dispose()
         server.cleanup()
+
+
+if __name__ == "__main__":
+    main()

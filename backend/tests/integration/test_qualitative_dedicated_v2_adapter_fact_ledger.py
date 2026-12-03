@@ -1,10 +1,4 @@
-"""
-fact_ledger.md countermeasure re-verified against the v2 dedicated
-qualitative-only adapter (retrained on 76 rows -- the original 40 plus 36
-newly generated pairs -- 380 steps). Same two required checks as every
-prior adapter: PeftModel type check AND a real weight-tensor diff against a
-freshly loaded, untouched base model.
-"""
+"""The v2 dedicated qualitative adapter must load as a PeftModel and change at least one weight."""
 import json
 from pathlib import Path
 
@@ -32,8 +26,7 @@ def test_v2_adapter_is_real_peft_model_and_differs_from_base():
 
     finetuned = PeftModel.from_pretrained(base_model, str(OUTPUT_DIR_V2))
     assert isinstance(finetuned, PeftModel), (
-        "loaded object is not a PeftModel -- exactly the fact_ledger.md bug "
-        "(silently scoring the base model instead of the adapter)"
+        "loaded object is not a PeftModel (would silently score the base model)"
     )
 
     merged = finetuned.merge_and_unload()

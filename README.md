@@ -1,85 +1,87 @@
 # LoL Matchbook
 
-A local, rank-aware League of Legends matchup assistant. Detects your champ-select pick/ban state automatically and gives instant early/mid/late-game matchup advice through a chat-style interface, backed by a small fine-tuned LLM plus a retrieval layer that stays current with the patch cycle without retraining.
+lol-matchbook gives you League of Legends matchup tips during champ select. It reads your pick and your lane opponent from the League client, then shows advice for the early, mid, and late game. You can also ask follow-up questions in a chat box.
 
-This is an unofficial fan-made project. It is not endorsed by or affiliated with Riot Games.
+It runs on your own computer. Advice is computed ahead of time and stored in a local database, so answers show up instantly and the app doesn't use your GPU while you play.
 
-## Why this exists
+This is a fan project. It is not made or endorsed by Riot Games.
 
-Champ select gives you roughly 30 seconds to lock in a pick. This app auto-detects your matchup via the League client's local API and answers from a precomputed lookup table instead of generating live, so the answer is there before the clock matters — and it never competes with the game for GPU while you're playing. The full reasoning for every decision below lives in `docs/`.
+## How it works
 
-## Read this first
-
-`docs/build-plan.md`, `docs/adr-001-architecture.md`, `docs/system-design.md`, `docs/tech-stack.md`, `docs/testing-strategy.md`, and `docs/architecture-evaluation.md` are the original planning docs -- they exist locally but are gitignored (internal planning docs, not part of the public repo), so a fresh clone won't have them.
-
-- [`frontend/README.md`](./frontend/README.md) — the chat UI's palette/state-to-color mapping, what's real vs. still mocked, and current test coverage.
+- **Data:** match data from the Riot API is grouped by matchup, lane, and rank.
+- **Advice:** a small fine-tuned model writes early, mid, and late game tips for each matchup ahead of time. The tips are saved in an embedded Postgres database.
+- **Lookup:** `GET /advice` reads the saved tips. If your rank has no data, it uses a nearby rank. If the matchup has no data at all, it shows a short description of each champion.
+- **Follow-ups:** `/ask` streams answers from a quantized model running on your CPU, with a fact check on the result.
+- **Auto-detect:** the backend watches the League client's local API and sends your champ-select state to the app.
 
 ## Repo layout
 
 ```
-backend/    FastAPI app: /advice, /ask (WebSocket), /refresh routes; LCU listener; data pipeline
-            (Riot match aggregation, precompute); retrieval; LLM fine-tune + GGUF serving
-frontend/   React + Vite chat UI -- slash commands (/advice, /ask, /help), rank/role dropdowns,
-            champ-select auto-detect (real, local-League-client only -- see frontend/README.md)
-desktop/    Tauri shell (wraps backend as a sidecar, frontend as the webview) -- not started yet
-docs/       gitignored internal planning docs
+backend/    FastAPI app, data pipeline, fine-tuning code, and tests
+frontend/   React + Vite chat UI
+desktop/    Tauri app that bundles the backend and frontend
 ```
-
-## Status
-
-Backend and frontend are both real and running: a tiered precompute pipeline (eager-tier DB
-lookups plus a lazy wider-rank/archetype fallback) backs `/advice`, and a fine-tuned adapter
-serves live follow-up questions through `/ask`. Desktop
-packaging (Tauri, the last build phase) hasn't started -- today this runs as a local dev server
-pair, not a packaged app.
 
 ## Setup
 
-```
+You need a Riot API key from https://developer.riotgames.com/.
+
+```bash
+cp .env.example .env    # add your RIOT_API_KEY
+
 # backend
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp ../.env.example ../.env   # fill in your Riot API key
 uvicorn app.main:app --reload
 
-# frontend
-cd ../frontend
+# frontend (in a second terminal)
+cd frontend
 npm install
 npm run dev
 ```
 
-Or `docker compose up` from the repo root for the backend alone (dev/CI convenience, not the
-product's eventual packaging path).
+Then open http://localhost:5173.
 
-Desktop packaging (Tauri) hasn't been scaffolded yet -- no `desktop/README.md` exists.
+`requirements.txt` includes the training tools (torch, vllm). If you only want to run the app, install `requirements-serving.txt` instead.
 
-## Local Development (Windows + WSL)
+You can also run just the backend with Docker: `docker compose up`.
 
-`vllm` (the precompute batch job) is Linux/CUDA-only -- no Windows wheel exists at any version.
-`llama-cpp-python` (the `/ask` live-chat path) has no PyPI Windows wheel either. The native Windows
-venv above works fine for `/lcu` and `/advice` dev without either package. For the full backend
-including `/ask` and precompute, you need WSL2 with a real Ubuntu distro (Docker Desktop's own
-internal WSL VM doesn't count -- no real Python userspace):
+### Windows
 
-```
-wsl --install -d Ubuntu   # admin, requires a restart
+`vllm` and `llama-cpp-python` don't have Windows wheels. For the full backend, use WSL2 with Ubuntu and Python 3.10 to 3.12:
 
-# inside WSL, from the repo's backend/ dir (e.g. /mnt/c/.../backend)
-python3 -m venv .venv-wsl
-source .venv-wsl/bin/activate
+```bash
+cd backend
+python3 -m venv .venv-wsl && source .venv-wsl/bin/activate
 pip install -r requirements.txt
-
-# then from the repo root:
-bash wsl-dev.sh
+cd .. && bash wsl-dev.sh
 ```
 
-`python3` above may not be new enough as-is: a fresh Ubuntu install can ship a Python newer than
-`vllm`/`torch` currently support (confirmed on Ubuntu 26.04, whose only default Python was 3.14 --
-too new, and no 3.10-3.12 packages existed in its default apt repos). Check `python3 --version`
-first; if it's too new, you'll need an older interpreter via the deadsnakes PPA or a source build,
-and `apt install` will prompt for your WSL user's sudo password interactively.
+## Chat commands
+
+- `/advice <champ> vs <champ> [rank] [role]`: matchup advice. Rank and role come from the dropdowns if you leave them out.
+- `/ask <question>`: a follow-up question. Plain text works too.
+- `/report <bug|matchup> <message>`: report a bug or a bad tip.
+- `/help`: list the commands.
+
+## Desktop app
+
+The Tauri app in `desktop/` bundles the backend as a sidecar binary. To build it:
+
+1. Build the backend binary from `backend/` with its venv active: `pip install pyinstaller && pyinstaller lol-matchbook-backend.spec`. The binary lands in `backend/dist/`.
+2. Copy it to `desktop/src-tauri/binaries/lol-matchbook-backend-<target-triple>` (add `.exe` on Windows). Get the target triple with `rustc --print host-tuple`.
+3. Run `cargo tauri build` from `desktop/src-tauri/` (needs `cargo install tauri-cli`). This also builds the frontend.
+
+## Tests
+
+```bash
+cd backend && pytest tests
+cd ../frontend && npm test && npm run build
+```
+
+Some backend tests need the full training stack (`requirements.txt`) and local training data. GitHub Actions runs only the tests that don't; see the `--ignore` list in `.github/workflows/backend-tests.yml`.
 
 ## License
 
-Code in this repo: MIT (see `LICENSE`). This project uses Riot Games data under Riot's Developer API terms — it is not licensed, sponsored, or endorsed by Riot Games. League of Legends and Riot Games are trademarks of Riot Games, Inc.
+MIT. League of Legends and Riot Games are trademarks of Riot Games, Inc. This project uses Riot data under Riot's Developer API terms.

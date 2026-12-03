@@ -1,26 +1,13 @@
-"""
-Generates 40 new qualitative-advice training rows to double
-qualitative_advice_train.jsonl (40 -> ~80), seed-random-sampled from
-train_context.jsonl's 2,152 unique pairs excluding the 40 already in
-qualitative_advice_train.jsonl and the 10 held-out pairs -- avoids just
-extending the same alphabetical-prefix selection (select_pairs's sort)
-that already over-represents early-alphabet champions (Aatrox, Ahri,
-Akali) in the original 40.
+"""Generate ~40 more qualitative training rows from randomly sampled unused pairs.
 
-Generated at max_new_tokens=400, not the original 260: a real check
-against the existing 40 rows showed every one is exactly 260 tokens (hard
-truncated mid-sentence, 3/40 not even reaching a Late: section) -- the
-adapter has never seen a training target that ends naturally. 400 matches
-the eval-time budget and lets responses actually finish.
-
-Same base-model generation + fact_grounding_check filter AGENT-20 used
-(backend/app/finetune/qualitative_advice.py, not reimplemented).
+Random sampling avoids the alphabetical bias of select_pairs. max_new_tokens=400 because the
+original rows were all cut off at 260 tokens.
 """
 import json
 import random
 from pathlib import Path
 
-from app.finetune.eval import generate
+from app.finetune.eval import generate, load_jsonl
 from app.finetune.qualitative_advice import (
     build_generation_prompt,
     fact_grounding_check,
@@ -37,12 +24,8 @@ OUTPUT_PATH = Path(__file__).parent / "data" / "qualitative_advice_train_expande
 STATS_PATH = Path(__file__).parent / "artifacts" / "qualitative_advice_expansion_stats.json"
 
 N_NEW_PAIRS = 40
-SEED = 43  # distinct from SAMPLE_SEED=42 used for the original 40, so this is a different draw
+SEED = 43  # differs from the original 40's seed (42)
 MAX_NEW_TOKENS = 400
-
-
-def load_jsonl(path: Path) -> list[dict]:
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
 def pick_new_pairs(train_context_rows: list[dict], used_keys: set[tuple[str, str]],

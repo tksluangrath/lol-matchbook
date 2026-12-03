@@ -2,13 +2,12 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-left: 3px solid var(--advice-accent, var(--color-border));
-  border-radius: 4px 10px 10px 4px;
+  border-radius: 8px;
   padding: 0.9rem 1.1rem;
   max-width: 42rem;
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  animation: advice-in 0.25s ease-out;
 }
 
 .advice-heading-row {
@@ -35,8 +34,8 @@
   text-transform: uppercase;
   color: var(--color-bg);
   background: var(--badge-accent, var(--color-grey-strong));
-  padding: 0.24rem 0.6rem 0.24rem 0.75rem;
-  clip-path: polygon(12% 0, 100% 0, 100% 100%, 12% 100%, 0 50%);
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
   white-space: nowrap;
 }
 
@@ -64,8 +63,7 @@
 }
 
 .advice-phase dt {
-  font-family: var(--font-display);
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -96,16 +94,6 @@
   color: var(--advice-accent, var(--color-grey-text));
 }
 
-@keyframes advice-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 
 @media (max-width: 640px) {
   .advice-phases {

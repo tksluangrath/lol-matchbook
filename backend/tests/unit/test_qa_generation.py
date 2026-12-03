@@ -1,16 +1,7 @@
-"""
-Unit tests for app.finetune.qa_generation.
-
-Expected values are hand-computed (sha256 digests below were computed
-independently via `python3 -c "import hashlib; print(...)"` at the terminal,
-not by calling pair_bucket and copying its output) or derived from the
-module's own documented contract (5 fixed templates, deterministic RNG),
-never copied from a run of the implementation under test.
-"""
+"""Unit tests for app.finetune.qa_generation. Expected values are hand-computed, not copied from output."""
 import hashlib
 import json
 import re
-from pathlib import Path
 
 import pytest
 
@@ -44,16 +35,12 @@ def _row(champ_a, champ_b, role="top", win_rate=0.5, sample_size=10, is_abstenti
 
 
 def test_pair_bucket_hand_computed_sha256():
-    # Hand-computed independently at the terminal:
-    # python3 -c "import hashlib; print(int(hashlib.sha256(b'Aatrox|Ambessa').hexdigest(), 16) % 100)"
     digest = hashlib.sha256(b"Aatrox|Ambessa").hexdigest()
     expected = int(digest, 16) % 100
     assert pair_bucket("Aatrox", "Ambessa") == expected
 
 
 def test_is_heldout_pair_matches_threshold_boundary():
-    # Construct pairs on both sides of the threshold by brute-force search --
-    # independent of pair_bucket's internal call structure.
     found_below, found_at_or_above = False, False
     for i in range(200):
         a, b = f"Champ{i}", "Other"
@@ -64,7 +51,7 @@ def test_is_heldout_pair_matches_threshold_boundary():
         else:
             assert is_heldout_pair(a, b) is False
             found_at_or_above = True
-    assert found_below and found_at_or_above  # sanity: search space actually spans both sides
+    assert found_below and found_at_or_above
 
 
 def test_split_rows_zero_champion_pair_overlap():
@@ -75,7 +62,7 @@ def test_split_rows_zero_champion_pair_overlap():
     train_pairs = {(r["champ_a"], r["champ_b"]) for r in train}
     heldout_pairs = {(r["champ_a"], r["champ_b"]) for r in heldout}
     assert train_pairs.isdisjoint(heldout_pairs)
-    assert len(train) > 0 and len(heldout) > 0  # sanity: split space actually produced both
+    assert len(train) > 0 and len(heldout) > 0
 
 
 def test_split_rows_deterministic_across_repeated_calls():
@@ -109,8 +96,6 @@ def _template_regex(template: str) -> re.Pattern:
 
 
 def test_all_five_templates_used_when_generating_over_many_rows():
-    # Enough rows, with the module's real fixed seed, for every one of the
-    # 3 question + 2 answer templates to be selected at least once.
     rows = [
         _row(f"Champ{i}", f"Champ{i+1}", role=("top" if i % 2 else "jungle"), sample_size=50, is_abstention=(i % 5 == 0))
         for i in range(60)
@@ -153,7 +138,7 @@ def test_general_instruction_prompts_shape_and_no_lol_content():
         assert not re.search(rf"\b{re.escape(term)}\b", blob), f"found LoL-flavored term {term!r} in general_instruction prompts"
 
 
-# --- Real-pipeline integration check (real cached CSV, no download) --------
+# Uses the locally cached HF CSV; skipped if absent.
 
 def _real_csv_path() -> str:
     from huggingface_hub import hf_hub_download
@@ -201,7 +186,7 @@ def test_build_and_write_all_produces_real_schema_correct_files(tmp_path):
     for line in (tmp_path / "heldout.jsonl").read_text(encoding="utf-8").splitlines():
         assert json.loads(line)["is_abstention"] is False
 
-    # zero champion-pair overlap between train and heldout, using the real data
+    # No pair overlap between train and held-out.
     train_pairs = {
         (json.loads(l)["champ_a"], json.loads(l)["champ_b"])
         for l in (tmp_path / "train.jsonl").read_text(encoding="utf-8").splitlines()

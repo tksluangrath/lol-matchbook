@@ -1,33 +1,10 @@
-"""
-Phase 0 spike: validate `pgserver` (embedded Postgres+pgvector) start/stop/
-restart/crash-recovery before the data layer depends on it.
+"""One-off spike: check pgserver start, stop, restart, and crash recovery.
 
-See docs/tech-stack.md #4 and docs/build-plan.md Phase 0 for why this spike
-exists, and docs/decisions/phase0-pgserver-spike.md for the recorded results.
+Each step runs in its own subprocess because get_server() caches handles per pgdata path
+without checking they're alive, so an in-process restart would reuse a stale handle.
 
-Each scenario runs in its own subprocess (not just its own connection) so
-that "stop the process, start it again" is tested the way a real app
-restart would work. This matters: `pgserver.get_server()` caches
-PostgresServer handles per pgdata path *within a Python process* and does
-not re-verify the server is actually alive on a cache hit -- calling it
-twice for the same pgdata inside one long-lived process (e.g. after
-killing postgres out from under a still-held handle) silently returns the
-stale handle instead of restarting anything. Running each scenario as a
-fresh interpreter process sidesteps that and matches how the real app will
-behave (a new process on every launch).
-
-Uses a throwaway data directory under the system temp dir (created via
-tempfile.mkdtemp, prefix "pgserver_spike_") and deletes it when done,
-unless --keep is passed.
-
-Requires the `pgserver` package, which as of this writing only ships wheels
-for Python 3.9-3.12 (no 3.13 wheel/sdist on PyPI) -- see the results doc for
-what this meant in practice. Run with a Python <=3.12 interpreter that has
-`pgserver` and `psycopg[binary]` installed, e.g.:
-
-    python3.12 -m venv .venv312 && source .venv312/bin/activate
-    pip install pgserver "psycopg[binary]"
-    python backend/tests/spikes/pgserver_spike.py
+Needs Python <=3.12 with pgserver and psycopg[binary]:
+    python backend/tests/spikes/pgserver_spike.py [--keep]
 """
 
 import json
@@ -43,12 +20,7 @@ import time
 TEST_MSG = "hello-pgserver"
 
 
-# ---------------------------------------------------------------------------
-# Per-scenario worker steps. Each runs in its OWN subprocess (invoked via
-# `python pgserver_spike.py <step> <pgdata>`), prints one JSON line to
-# stdout as its result, and exits. Keeping these as separate processes is
-# the point -- see module docstring.
-# ---------------------------------------------------------------------------
+# Worker steps: each runs as `python pgserver_spike.py <step> <pgdata>` and prints one JSON line.
 
 def _emit(ok: bool, detail: str) -> None:
     print(json.dumps({"ok": ok, "detail": detail}))
@@ -100,10 +72,7 @@ def step_read_check(pgdata: str) -> None:
 
 
 def step_crash_write(pgdata: str) -> None:
-    """Starts postgres, fires off an in-flight (uncommitted-at-kill-time)
-    write, then SIGKILLs the postgres server process itself mid-write.
-    Deliberately does NOT call srv.cleanup() -- this is meant to be an
-    unclean shutdown, not a graceful one."""
+    """SIGKILL postgres mid-write. No cleanup(): this is meant to be an unclean shutdown."""
     import pgserver
     import psycopg
 
@@ -136,9 +105,7 @@ def step_crash_write(pgdata: str) -> None:
 
 
 def step_recovery_check(pgdata: str) -> None:
-    """Fresh process, fresh pgserver handle -- the real test of whether
-    postgres recovers on its own after the unclean shutdown in
-    step_crash_write, or needs manual intervention."""
+    """In a fresh process: does postgres recover on its own after the crash?"""
     import pgserver
     import psycopg
 
@@ -185,9 +152,7 @@ STEPS = {
 }
 
 
-# ---------------------------------------------------------------------------
 # Orchestrator
-# ---------------------------------------------------------------------------
 
 def run_step(step: str, pgdata: str) -> tuple[bool, str]:
     proc = subprocess.run(

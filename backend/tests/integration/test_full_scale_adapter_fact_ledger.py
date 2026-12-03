@@ -1,10 +1,6 @@
-"""
-fact_ledger.md countermeasure against AGENT-15's full-scale adapter -- same
-check as test_train_smoke.py's test_saved_adapter_is_real_peft_model_and_differs_from_base,
-run again here (not skipped) because a prior eval script once reloaded the
-base model by name and silently scored it instead of the adapter. Requires
-BOTH a PeftModel type check AND a real weight-tensor diff against a freshly
-loaded, untouched base model -- neither alone is sufficient.
+"""The full-scale adapter must load as a PeftModel and change at least one weight.
+
+Both checks matter: an eval once reloaded the base model by name and scored it instead.
 """
 import torch
 
@@ -24,8 +20,7 @@ def test_full_scale_adapter_is_real_peft_model_and_differs_from_base():
     finetuned = PeftModel.from_pretrained(base_model, str(OUTPUT_DIR))
 
     assert isinstance(finetuned, PeftModel), (
-        "loaded object is not a PeftModel -- this is exactly the fact_ledger.md "
-        "bug (silently scoring the base model instead of the adapter)"
+        "loaded object is not a PeftModel (would silently score the base model)"
     )
 
     merged = finetuned.merge_and_unload()

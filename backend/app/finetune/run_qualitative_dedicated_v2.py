@@ -1,10 +1,6 @@
-"""
-Retrains the dedicated qualitative-advice adapter (v2) on the original 40
-qualitative_advice_train.jsonl rows plus the 36 new rows from
-run_qualitative_data_expansion.py (76 total) -- still qualitative-only, no
-win-rate rows mixed in. max_steps scaled proportionally from the v1 run's
-200 steps / 40 rows (10 epochs at batch_size=2) to keep the same ~10-epoch
-exposure: 76 rows -> 380 steps.
+"""Retrain the qualitative adapter on 76 rows (40 original + 36 expanded).
+
+380 steps keeps the same ~10 epochs as v1's 200 steps on 40 rows.
 """
 import json
 import time

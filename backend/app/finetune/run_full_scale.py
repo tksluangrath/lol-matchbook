@@ -1,27 +1,7 @@
-"""
-Launcher for the full-scale QLoRA fine-tune (AGENT-15). Not a module
-train.py needs at import time -- kept separate so train.py stays the reused
-smoke-scale entry point plus its additive helpers (oversample_to_balance).
+"""Full-scale QLoRA fine-tune on the balanced data set.
 
-Batch size (4) and epoch count (5) were both chosen from real, empirical
-measurements this session, in two rounds:
-
-Round 1 (adamw_torch, max_length=512): batch_size=4 benchmarked clean at
-15 steps (~7.45s/step, 5.26GB peak VRAM) but the real full run stalled
-around step 202/1745 -- per-step time exploded to 55s then 92s, VRAM
-pinned at 7871/8192MB, consistent with the Windows NVIDIA driver's slow
-shared-GPU-memory fallback once VRAM filled. batch_size=2 also stalled (one
-~20-minute single-step spike in the first 50 steps, VRAM still pinned near
-7844/8192MB). batch_size=1 was stable (4.82GB peak, 50/50 clean steps) but
-too slow: 31.78s/step real average projects ~9.2h for the 3-epoch floor
-alone, over the 4-hour cap.
-
-Round 2 (paged_adamw_8bit, max_length=256 -- real tokenizer check showed
-actual examples are 41-63 tokens, so this truncates nothing): batch_size=4
-completed 50/50 steps cleanly, no stalls, steady ~6.4-6.7s/step, peak VRAM
-5.23GB/8GB. 5 epochs over the balanced ~2,788-row set projects ~3.26h at
-the real 6.724s/step average, under the 4-hour cap -- this is the
-committed config below.
+batch_size=4 with paged_adamw_8bit and max_length=256 (examples are 41-63 tokens) fits in 8GB
+VRAM at ~6.7s/step, ~3.3h for 5 epochs. adamw_torch at 512 spilled into shared GPU memory and stalled.
 """
 import json
 import time

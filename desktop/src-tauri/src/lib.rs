@@ -29,10 +29,8 @@ pub fn run() {
         )?;
       }
 
-      // launch-on-login, per docs/build-plan.md Phase 6 -- champ select
-      // gives ~30s, so the backend (and its pgserver + model-load startup
-      // cost) needs to already be warm before a game starts, not launched
-      // fresh the first time the user opens the app mid-lobby.
+      // Launch on login: champ select only gives ~30s, so the backend
+      // (pgserver + model load) needs to be warm before a game starts.
       let autostart = app.autolaunch();
       if !autostart.is_enabled().unwrap_or(false) {
         let _ = autostart.enable();

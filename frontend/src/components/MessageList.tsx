@@ -10,6 +10,12 @@ type Props = {
 export function MessageList({ messages }: Props) {
   return (
     <div className="message-list" role="log" aria-live="polite" aria-label="Conversation">
+      {messages.length === 0 && (
+        <p className="empty-hint">
+          Pick your rank and role below, then type <code>/advice Ahri vs Zed</code>. Type <code>/help</code> to see all
+          commands.
+        </p>
+      )}
       {messages.map((message) => {
         switch (message.kind) {
           case 'user':
@@ -29,7 +35,13 @@ export function MessageList({ messages }: Props) {
                 aria-busy={message.streaming}
               >
                 {message.streaming ? (
-                  message.text
+                  message.text || (
+                    <span className="typing-dots" aria-label="Assistant is typing">
+                      <span></span>
+                      <span></span>
+                      <span></span>
+                    </span>
+                  )
                 ) : (
                   <ul className="assistant-bullets">
                     {splitIntoSentences(message.text).map((sentence, i) => (

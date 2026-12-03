@@ -1,11 +1,4 @@
-"""
-Unit tests for app.data_pipeline.aggregate, against small hand-authored
-fixtures (no HF dataset download needed here -- see
-tests/integration/test_pipeline_integration.py for the real-dataset checks).
-
-Expected values below are computed by hand from the fixture matches, not by
-running the implementation and copying its output back in.
-"""
+"""Unit tests for app.data_pipeline.aggregate. Expected values are hand-computed from the fixtures."""
 import json
 
 from app.data_pipeline.aggregate import (
@@ -109,8 +102,7 @@ def test_aggregate_matchup_stats_dedupes_unordered_pair_direction():
 
 
 def test_no_row_ever_has_a_real_phase_bucket():
-    """Committed behavior: this data source has no timeline data, so no row
-    this pipeline produces may ever claim early/mid/late phase granularity."""
+    """The source has no timeline data, so no row may claim a phase."""
     rows = aggregate_matchup_stats(VALID_MATCHES)
     assert len(rows) > 0
     for row in rows:
@@ -119,8 +111,7 @@ def test_no_row_ever_has_a_real_phase_bucket():
 
 
 def test_every_row_uses_the_fixed_emerald_rank():
-    """Committed behavior: this data source is Emerald-only, so no row may
-    claim a different rank bracket."""
+    """The source is Emerald-only."""
     rows = aggregate_matchup_stats(VALID_MATCHES)
     assert len(rows) > 0
     for row in rows:

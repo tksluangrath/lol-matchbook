@@ -1,13 +1,4 @@
-"""
-Unit tests for app.finetune.qualitative_advice's pure/testable functions
-(pair selection, context-block extraction, real-win-rate parsing, and the
-fact-grounding filter). Generation itself (calling the base model) is not
-unit-testable against hand-derived expected text, so it is not covered
-here -- AGENT-21/22's real training/eval runs are the check on that.
-
-Expected values are hand-derived from the format spec / hand-constructed
-fixtures, never copied from the implementation's own output.
-"""
+"""Pure helpers in app.finetune.qualitative_advice: pair selection, context parsing, grounding check."""
 from app.finetune.qualitative_advice import (
     fact_grounding_check,
     real_win_rate_pct,
@@ -96,12 +87,7 @@ def test_fact_grounding_check_flags_mismatched_percentage():
 
 
 def test_fact_grounding_check_does_not_flag_sentence_initial_conditional_plus_champion_name():
-    # Real failure observed against the actual Aatrox/Ambessa generation
-    # this session: "...especially if Ambessa is caught off-guard." gets
-    # capitalized to "If Ambessa" after a period, which the naive
-    # 2-4-capitalized-word regex flagged as an invented ability name. It
-    # is not one -- it's an ordinary sentence-initial conditional clause
-    # followed by the champion's own name.
+    # "If Ambessa" is a sentence start plus a champion name, not an invented ability.
     kit_text = "Aatrox kit: Deathbringer Stance heals on hit.\nAmbessa kit: Drakehound's Step dashes forward."
     generated = (
         "Early: Aatrox can use his dash to close gaps and pressure, "

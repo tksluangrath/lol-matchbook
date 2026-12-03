@@ -1,5 +1,4 @@
-# Build-context excludes for backend/Dockerfile. See
-# docs/decisions/phase-docker-dev-ci-setup.md.
+# Build-context excludes for backend/Dockerfile.
 
 .git
 .gitignore

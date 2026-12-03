@@ -1,13 +1,4 @@
-"""
-Tests for app/data_pipeline/data_dragon.py.
-
-Includes a live-network regression test against Data Dragon (small, fast
-HTTP calls -- well under the resource gate) per this task's procedure step 3:
-fetch the current patch, and if it's still 16.15.1 (what
-docs/decisions/phase1-role-pair-count.md measured), assert the filtered
-count is exactly 173. If the live patch has moved on, don't hard-fail the
-count -- just assert zero collision ambiguity and report the new numbers.
-"""
+"""Data Dragon variant filtering, plus a live regression check (173 champions on 16.15.1)."""
 
 import pytest
 
@@ -18,10 +9,7 @@ from app.data_pipeline.data_dragon import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Pure unit test against a small hand-built fixture (expected values derived
-# by hand, not by running the implementation and copying its output back).
-# ---------------------------------------------------------------------------
+# Hand-built fixture.
 
 
 def _entry(name: str, key: str) -> dict:
@@ -39,9 +27,7 @@ FIXTURE_RAW = {
 
 def test_filter_variants_drops_underscore_prefixed_duplicates():
     result = _filter_variants(FIXTURE_RAW)
-    # Hand-derived expectation: 5 raw entries, 2 collision groups
-    # (Ahri/Jade_Ahri and MonkeyKing/Jade_Wukong via shared name "Wukong"),
-    # each collapsing to 1 -> 3 kept entries total.
+    # 5 entries, 2 collision groups (Ahri, and "Wukong" shared by MonkeyKing/Jade_Wukong) -> 3 kept.
     assert set(result.keys()) == {"Ahri", "MonkeyKing", "Garen"}
     assert len(result) == 3
 
@@ -59,8 +45,7 @@ def test_filter_variants_no_collision_passthrough():
 
 
 def test_filter_variants_raises_on_ambiguous_group():
-    # Two keys sharing a name, neither has an underscore prefix -> can't
-    # resolve which to keep -> must fail loudly, not guess.
+    # Two underscore-free keys share a name: must raise, not guess.
     ambiguous = {
         "FooA": _entry("Foo", "FooA"),
         "FooB": _entry("Foo", "FooB"),
@@ -69,19 +54,14 @@ def test_filter_variants_raises_on_ambiguous_group():
         _filter_variants(ambiguous)
 
 
-# ---------------------------------------------------------------------------
-# Live-network regression test (real HTTP client, real json parsing).
-# ---------------------------------------------------------------------------
+# Live network.
 
 
 def test_live_champion_count_regression():
     live_patch = get_current_patch()
     data = fetch_champion_data(live_patch)
 
-    # Zero ambiguous groups is required regardless of patch drift -- if
-    # _filter_variants hit an ambiguous group it would have raised already,
-    # so getting a dict back at all already proves this. Assert non-empty
-    # and internally consistent as a floor.
+    # An ambiguous group would have raised already.
     assert len(data) > 0
     for key, entry in data.items():
         assert entry["name"]  # every kept entry has a name field
@@ -89,8 +69,7 @@ def test_live_champion_count_regression():
     if live_patch == "16.15.1":
         assert len(data) == 173
     else:
-        # Live patch has moved past what phase1-role-pair-count.md measured.
-        # Don't hard-fail the count; just report it.
+        # Patch moved on; report the count instead of asserting it.
         print(
             f"[informational] live patch advanced to {live_patch}; "
             f"filtered champion count = {len(data)} (not asserted == 173)"

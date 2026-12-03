@@ -1,20 +1,10 @@
 /**
- * Real client for GET /advice, the champ-select path (backend/app/routers/advice.py).
- *
- * The endpoint returns one of five real response shapes (confirmed by reading
- * advice.py and its integration tests -- test_advice_endpoint.py and
- * test_lazy_tier_fallback.py -- not assumed):
- *   1. Exact precomputed hit   -> 200 { early, mid, late }
- *   2. Wider-rank-bracket hit  -> 200 { early, mid, late, source: "wider_rank_fallback" }
- *   3. Abstention              -> 200 { status: "abstention", reason }
- *      (can happen at the exact rank OR discovered via the wider-rank lookup --
- *      same shape either way, per advice.py's `if "status" in wider: return wider`)
- *   4. Archetype fallback      -> 200 { status: "archetype_fallback", source: "archetype_fallback",
- *                                       champ_a_blurb, champ_b_blurb }
- *   5. Not precomputed         -> 404 { status: "not_precomputed" }
- *
- * classifyAdviceResponse() is a pure function so the 5-way branching is
- * testable without a network call.
+ * Client for GET /advice. The backend returns one of five shapes:
+ *   hit                 200 { early, mid, late }
+ *   wider_rank_fallback 200 { early, mid, late, source: "wider_rank_fallback" }
+ *   abstention          200 { status: "abstention", reason }
+ *   archetype_fallback  200 { status: "archetype_fallback", champ_a_blurb, champ_b_blurb }
+ *   not_precomputed     404 { status: "not_precomputed" }
  */
 
 export type AdviceRequest = {
@@ -37,10 +27,7 @@ export type AdviceResult =
   | { kind: 'archetype_fallback'; champABlurb: string; champBBlurb: string }
   | { kind: 'not_precomputed' }
 
-// VITE_API_URL is the one env var a hosted deployment (e.g. a Render Static
-// Site pointed at a separately-deployed backend) needs to set -- Vite only
-// exposes client-code env vars prefixed VITE_. Falls back to local dev's
-// real backend address when unset, so nothing changes for `npm run dev`.
+// Set VITE_API_URL for a hosted backend. Defaults to the local dev server.
 export const DEFAULT_ADVICE_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 
 export function classifyAdviceResponse(status: number, body: Record<string, unknown>): AdviceResult {

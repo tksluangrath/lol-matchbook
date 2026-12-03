@@ -20,7 +20,7 @@ dist/
 # rust / tauri
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
-# sidecar binary -- regenerate via `pyinstaller backend/lol-matchbook-backend.spec`
+# sidecar binary -- regenerate via `cd backend && pyinstaller lol-matchbook-backend.spec`
 # then copy to desktop/src-tauri/binaries/lol-matchbook-backend-<target-triple>
 desktop/src-tauri/binaries/
 

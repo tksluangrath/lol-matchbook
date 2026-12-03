@@ -1,13 +1,4 @@
-"""
-Integration test: real BoostedJonP/league_of_legends_match_data HF dataset ->
-riot_client.load_hf_csv_matches -> aggregate.filter_valid_matches ->
-aggregate.aggregate_matchup_stats, end to end.
-
-Downloads the Emerald CSV export (~11.6MB, well under the 500MB resource
-gate) via huggingface_hub on first run; huggingface_hub caches it locally
-afterward. Skipped if the download isn't possible in this environment (e.g.
-no network) rather than failing the whole suite.
-"""
+"""End-to-end match pipeline on the BoostedJonP HF CSV (~11.6MB, cached after first download)."""
 import json
 
 import pytest
@@ -50,10 +41,7 @@ def test_loader_produces_the_documented_normalized_shape(raw_matches):
 
 
 def test_dataset_is_not_already_queue_filtered_verifies_the_assumption(raw_matches):
-    """The phase1-role-pair-count.md decision doc's premise ("queue_id
-    already filtered to ranked 420") does not hold for the raw export --
-    verified here against the real file, not assumed. This is exactly why
-    filter_valid_matches's queue_id check is load-bearing."""
+    """The raw export includes non-420 queues, so the queue filter is needed."""
     queue_ids = {m["queue_id"] for m in raw_matches}
     assert queue_ids != {RANKED_SOLO_DUO_QUEUE_ID}, (
         "expected the raw dataset to contain non-420 queues too; if this "

@@ -1,9 +1,9 @@
-# Web framework -- see docs/tech-stack.md #2
+# Web framework
 fastapi
 uvicorn[standard]
 websockets
 
-# DB -- Postgres + pgvector via embedded pgserver, see docs/tech-stack.md #4
+# DB -- Postgres + pgvector via embedded pgserver
 pgserver
 sqlalchemy
 pgvector
@@ -22,24 +22,23 @@ accelerate
 torch
 
 # Batched offline generation for the precompute job -- NOT the same tool as the
-# live follow-up path. See docs/architecture-evaluation.md critical finding.
-# Windows: needs LongPathsEnabled=1 (admin) or a prebuilt wheel -- see
-# docs note. As of this writing no Windows wheel exists for this
+# live follow-up path.
+# Windows: needs LongPathsEnabled=1 (admin) or a prebuilt wheel. As of this writing no Windows wheel exists for this
 # package's current pinned version, so plain `pip install` falls back
 # to a source build that hits Windows' MAX_PATH limit mid-build.
 vllm
 
-# Live follow-up path: CPU-quantized, embedded in-process. See docs/tech-stack.md #5
+# Live follow-up path: CPU-quantized, embedded in-process
 # Windows: builds from source (no PyPI Windows wheel) -- needs
 # LongPathsEnabled=1 (admin, one-time reg add) and MSVC Build Tools
 # (C++ workload) installed. Confirmed working on Windows with both in
 # place: builds a real wheel locally via pip, no further workaround needed.
 llama-cpp-python
 
-# Local embeddings for the retrieval layer -- zero cost, no cloud API. docs/tech-stack.md #7
+# Local embeddings for the retrieval layer, no cloud API
 sentence-transformers
 
-# Riot API client
+# HTTP clients (Data Dragon fetches, LCU listener)
 requests
 httpx
 
@@ -47,7 +46,7 @@ httpx
 python-dotenv
 pydantic-settings
 
-# Testing -- see docs/testing-strategy.md
+# Testing
 pytest
 pytest-asyncio
 httpx

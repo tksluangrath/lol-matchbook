@@ -1,16 +1,4 @@
-"""
-Tests for backend/app/models.py against a REAL pgserver instance (embedded
-Postgres), per docs/decisions/phase0-pgserver-spike.md's validated approach:
-each test process gets its own pgdata dir and calls pgserver.get_server()
-directly (single-process here is fine -- the spike's "fresh subprocess"
-requirement was specifically for testing pgserver's own crash-recovery
-behavior across process boundaries, which this file isn't re-testing; it's
-using pgserver as a plain fixture, matching the spike's Scenario 1/2 shape).
-
-Requires the Python <=3.12 environment noted in the spike doc (pgserver has
-no 3.9-3.12... no 3.13 wheel). Run with:
-    backend/.venv312/bin/python -m pytest backend/tests/unit/test_models.py -v
-"""
+"""Model constraints against a real pgserver instance (needs Python <=3.12)."""
 import shutil
 import tempfile
 
@@ -28,8 +16,7 @@ def db_session():
     pgdata = tempfile.mkdtemp(prefix="test_models_pgdata_")
     srv = pgserver.get_server(pgdata, cleanup_mode="stop")
     try:
-        # psycopg (v3) driver, per requirements.txt; pgserver's URI is a bare
-        # postgresql:// DSN so swap the dialect prefix for SQLAlchemy.
+        # Use the psycopg (v3) driver.
         uri = srv.get_uri().replace("postgresql://", "postgresql+psycopg://", 1)
         engine = create_engine(uri)
         Base.metadata.create_all(engine)
@@ -46,8 +33,7 @@ def db_session():
 
 @pytest.fixture(autouse=True)
 def clean_tables(db_session):
-    """Each test starts with empty tables -- avoids cross-test interference
-    within the module-scoped server/session."""
+    """Empty the tables after each test (the server is module-scoped)."""
     yield
     db_session.rollback()
     for model in (MatchupStat, Advice, BackfillQueue):
@@ -56,9 +42,7 @@ def clean_tables(db_session):
 
 
 def test_matchup_stat_duplicate_key_raises(db_session):
-    """Duplicate insert on the (champ_a, champ_b, role, rank_bracket, phase,
-    patch) identity key must be rejected by the DB, per phase0-role-scoping.md
-    section 5's recommendation that this be the matchup identity."""
+    """A duplicate identity key must be rejected by the DB."""
     row_kwargs = dict(
         champ_a="Darius",
         champ_b="Garen",
@@ -79,10 +63,7 @@ def test_matchup_stat_duplicate_key_raises(db_session):
 
 
 def test_matchup_stat_same_pair_different_role_is_not_a_duplicate(db_session):
-    """Role is part of the identity key, not a fixed champion attribute --
-    the same champ_a/champ_b pair must be insertable twice under different
-    roles (e.g. a flex pick), per phase0-role-scoping.md section 2's
-    Ashe (Bottom + Support) example."""
+    """The same pair is allowed under different roles (flex picks)."""
     common = dict(
         champ_a="Yone",
         champ_b="Zed",
@@ -142,8 +123,6 @@ def test_advice_tier_accepts_eager_and_lazy(db_session, valid_tier):
 
 
 def test_backfill_queue_round_trips_a_row(db_session):
-    """Per tiered-fallback-design.md's backfill queue table shape:
-    champ_a, champ_b, rank, phase, requested_at, status."""
     row = BackfillQueue(
         champ_a="Kayle",
         champ_b="Fiora",

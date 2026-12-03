@@ -1,17 +1,17 @@
-# Serving-only subset of requirements.txt, for the Docker dev/CI image
-# (see docs/decisions/phase-docker-dev-ci-setup.md). Excludes the
+# Serving-only subset of requirements.txt, for the Docker dev/CI image.
+# Excludes the
 # fine-tuning stack (torch/transformers/peft/trl/bitsandbytes/accelerate/
 # vllm) which is not imported anywhere in app/routers, app/llm,
 # app/retrieval, app/db*, app/config, app/models, or app/lcu -- confirmed
 # by grepping actual imports, not guessed from package names. If a serving
 # code path ever needs one of those, add it here deliberately.
 
-# Web framework -- see docs/tech-stack.md #2
+# Web framework
 fastapi
 uvicorn[standard]
 websockets
 
-# DB -- Postgres + pgvector via embedded pgserver, see docs/tech-stack.md #4.
+# DB -- Postgres + pgvector via embedded pgserver.
 # Both real drivers are genuinely needed, not redundant: most of this
 # codebase uses a plain postgresql:// URL (pgserver's own get_uri()), which
 # SQLAlchemy's default dialect resolves to psycopg2 -- but
@@ -26,14 +26,13 @@ pgvector
 psycopg2-binary
 psycopg[binary]
 
-# Live follow-up path: CPU-quantized, embedded in-process. See docs/tech-stack.md #5
+# Live follow-up path: CPU-quantized, embedded in-process
 llama-cpp-python
 
-# Local embeddings for the retrieval layer -- zero cost, no cloud API. docs/tech-stack.md #7
+# Local embeddings for the retrieval layer, no cloud API
 sentence-transformers
 
-# Riot API client (app/routers/advice.py archetype-fallback call,
-# app/finetune/qualitative_advice.py which app/llm/context.py imports)
+# HTTP clients (Data Dragon fetches, LCU listener)
 requests
 httpx
 
@@ -42,6 +41,6 @@ python-dotenv
 pydantic-settings
 
 # Testing -- only the serving-path suite runs in this image (no torch stack).
-# See docs/decisions/phase-docker-dev-ci-setup.md for which test files that excludes.
+# .github/workflows/backend-tests.yml lists the excluded test files.
 pytest
 pytest-asyncio
